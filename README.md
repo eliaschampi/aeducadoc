@@ -8,10 +8,10 @@ Presenta de forma clara y demostrable para Dirección el avance de **Aeduca v8**
 
 - `index.html`: página principal del informe interactivo (generada desde `src/build.py`).
 - `assets/styles.css`: hoja de estilos modular en capas CSS (identidad Aeduca índigo × bronce sobre porcelana, modo claro/oscuro y estilos de impresión).
-- `assets/app.js`: interactividad ligera sin dependencias externas (visor en vivo, lightbox `<dialog>`, simulador de Control de avance, comparador de protección técnica y buscador de entregas).
+- `assets/app.js`: índice adaptable, pestañas con teclado, visor de capturas con tamaño original, simulador de Control de avance, comparador técnico y filtros de entregas por mes, periodo, módulo o tipo. La lectura de las capturas, las áreas y las entregas también está disponible sin JavaScript.
 - `assets/screens/`: 19 capturas reales de Aeduca v8 optimizadas en formato WebP (~1 MB total).
 - `assets/carrion-logo.svg`: escudo institucional.
-- `src/build.py`: generador reproducible que lee métricas reales y commits desde `~/Documents/aeduca`.
+- `src/build.py`: generador reproducible que reúne las capturas y sus descripciones, y lee métricas reales y commits desde `~/Documents/aeduca`.
 - `src/verify.cjs`: verificación automatizada en navegador (enlaces `carrioneduca.edu.pe`, carga de capturas bajo `/aeducadoc/`, interactividad, modo oscuro y responsive 320–1440 px).
 
 ## Regenerar y verificar localmente

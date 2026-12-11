@@ -55,7 +55,7 @@ function startServer() {
   });
 
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, colorScheme: 'light' });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, colorScheme: 'light', reducedMotion: 'reduce' });
     const page = await context.newPage();
 
     const errors = [];
@@ -108,20 +108,33 @@ function startServer() {
     await page.screenshot({ path: path.join(SHOT_DIR, 'desktop-light-hero.png'), fullPage: false });
 
     // 3. Test Hero showcase tab switcher
-    await page.getByRole('tab', { name: 'Caja', exact: true }).click();
-    await page.waitForTimeout(200);
-    const heroUrl = await page.locator('#resumen [data-frame-url-text]').textContent();
-    assert.equal(heroUrl.trim(), 'carrioneduca.edu.pe/cashbox/report');
-    await page.getByRole('tab', { name: 'Control de avance', exact: true }).click();
-    await page.waitForTimeout(200);
+    const heroTabs = page.getByRole('tablist', { name: 'Vistas reales de Aeduca v8' });
+    await heroTabs.getByRole('tab', { name: 'Control de avance' }).press('ArrowRight');
+    assert.equal(await heroTabs.getByRole('tab', { name: 'Rendimiento' }).getAttribute('aria-selected'), 'true');
+    await page.keyboard.press('ArrowRight');
+    const cashboxPreview = page.getByRole('tabpanel', { name: 'Caja', exact: true });
+    assert.equal(await cashboxPreview.locator('a').getAttribute('href'), 'https://carrioneduca.edu.pe/cashbox/report');
+    await page.keyboard.press('End');
+    assert.equal(await heroTabs.getByRole('tab', { name: 'Inicio' }).getAttribute('aria-selected'), 'true');
+    await page.keyboard.press('Home');
+    assert.equal(await heroTabs.getByRole('tab', { name: 'Control de avance' }).getAttribute('aria-selected'), 'true');
 
     // 4. Test Milestone point click -> expands details & focuses hito-15
-    await page.locator('[data-milestone-jump="hito-15"]').click();
-    await page.waitForTimeout(300);
+    await page.locator('.milestone-point a[href="#hito-15"]').click();
     const detailsOpen = await page.locator('#detalle-hitos').evaluate((el) => el.open);
     assert.equal(detailsOpen, true, 'Milestone details did not open');
-    await page.locator('#cronologia').scrollIntoViewIfNeeded();
-    await page.waitForTimeout(200);
+    assert.equal(new URL(page.url()).hash, '#hito-15');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'hito-15');
+
+    // A milestone and an area can use the same image with different explanations.
+    const milestoneCapture = page.locator('#hito-13 button');
+    await milestoneCapture.click();
+    assert.equal(await page.locator('#lb-title').textContent(), await milestoneCapture.getAttribute('data-title'));
+    assert.equal(await page.locator('#lb-link').getAttribute('href'), 'https://carrioneduca.edu.pe/cashbox/incomes');
+    await page.keyboard.press('Escape');
+    assert.equal(await milestoneCapture.evaluate((el) => el === document.activeElement), true);
+
+    await page.locator('#cronologia').evaluate((el) => el.scrollIntoView());
     await page.screenshot({ path: path.join(SHOT_DIR, 'desktop-milestones.png'), fullPage: false });
     // Close milestone details again for cleaner scrolling
     await page.locator('#detalle-hitos summary').click();
@@ -129,9 +142,13 @@ function startServer() {
     // 5. Test Section 02 Control de avance simulator & capture
     await page.locator('#avance').scrollIntoViewIfNeeded();
     await page.waitForTimeout(250);
-    await page.locator('#sim-minutes').fill('216');
-    await page.locator('#sim-minutes').dispatchEvent('input');
+    await page.getByRole('button', { name: 'Al 90 %', exact: true }).click();
     assert.match(await page.locator('#sim-badge-b').textContent(), /90 %/);
+    assert.equal(await page.locator('#sim-minutes').inputValue(), '216');
+    await page.getByRole('button', { name: 'Con autorización', exact: true }).click();
+    assert.match(await page.locator('#sim-badge-b').textContent(), /Coordinación/);
+    await page.getByRole('button', { name: 'En curso', exact: true }).click();
+    assert.match(await page.locator('#sim-course-out').textContent(), /50 %/);
     await page.locator('#sim-minutes').fill('144');
     await page.locator('#sim-minutes').dispatchEvent('input');
     await page.locator('#sim-declare').check();
@@ -151,16 +168,19 @@ function startServer() {
     await page.getByRole('tab', { name: 'Evaluaciones y rendimiento' }).click();
 
     // 7. Test Lightbox <dialog>
-    await page.locator('#resumen [data-frame-lightbox]').click();
+    const heroCapture = page.locator('#demostracion [data-open-lightbox]:visible');
+    await heroCapture.click();
     await page.waitForTimeout(300);
     const lbOpen = await page.locator('#lightbox').evaluate((el) => el.open);
     assert.equal(lbOpen, true, 'Lightbox dialog did not open');
+    assert.equal(await page.locator('#lb-counter').textContent(), '1 / 19');
     await page.screenshot({ path: path.join(SHOT_DIR, 'desktop-lightbox.png'), fullPage: false });
     await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(200);
+    assert.equal(await page.locator('#lb-counter').textContent(), '2 / 19');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(200);
     assert.equal(await page.locator('#lightbox').evaluate((el) => el.open), false, 'Lightbox did not close on Escape');
+    assert.equal(await heroCapture.evaluate((el) => el === document.activeElement), true);
 
     // 8. Test Section 04 Crisis tabs + Benchmarks + X-ray & capture
     await page.locator('#ingenieria').scrollIntoViewIfNeeded();
@@ -174,13 +194,29 @@ function startServer() {
     // 9. Test Section 06 Commit Explorer filters & capture
     await page.locator('#registro').scrollIntoViewIfNeeded();
     await page.waitForTimeout(250);
-    assert.match(await page.locator('#result-count').textContent(), /de 148 commits/);
+    assert.match(await page.locator('#result-count').textContent(), /de 148 entregas/);
+    const october = page.locator('[data-commit-month="2026-10"]');
+    const octoberCount = await october.locator('.cadence-count').textContent();
+    await october.click();
+    assert.equal(await october.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#commit-range').inputValue(), '2026-10');
+    assert.match(await page.locator('#result-count').textContent(), new RegExp(`de ${octoberCount} entregas`));
+    assert.equal(await page.locator('#commit-list > li:visible time:not([datetime^="2026-10"])').count(), 0);
+    assert.equal(await page.locator('#commit-module option[data-label]').evaluateAll((options) =>
+      options.reduce((total, option) => total + Number(option.textContent.split(' · ').at(-1)), 0)), Number(octoberCount));
+
     await page.selectOption('#commit-range', 'main');
-    assert.match(await page.locator('#result-count').textContent(), /de 261 commits/);
+    assert.match(await page.locator('#result-count').textContent(), /de 261 entregas/);
+    await page.locator('#load-more-commits').click();
+    assert.equal(await page.locator('#commit-list > li:visible').count(), 60);
+    assert.equal(await page.locator('#commit-list > li:visible').nth(25).evaluate((el) => el === document.activeElement), true);
     await page.fill('#commit-search', '8185f65');
-    assert.match(await page.locator('#result-count').textContent(), /Mostrando 1 de 1 commits/);
-    await page.fill('#commit-search', '');
-    await page.selectOption('#commit-range', 'periodo');
+    assert.match(await page.locator('#result-count').textContent(), /Mostrando 1 de 1 entrega/);
+    await page.fill('#commit-search', 'texto-inexistente-12345');
+    assert.equal(await page.locator('#empty-results').isVisible(), true);
+    await page.getByRole('button', { name: 'Restablecer filtros' }).click();
+    await page.waitForFunction(() => document.getElementById('result-count').textContent.includes('25 de 148'));
+    await page.locator('#registro').evaluate((el) => el.scrollIntoView());
     await page.screenshot({ path: path.join(SHOT_DIR, 'desktop-registro.png'), fullPage: false });
 
     // 10. Verify every single WebP image in assets/screens loads cleanly
@@ -199,8 +235,8 @@ function startServer() {
     await page.screenshot({ path: path.join(SHOT_DIR, 'desktop-dark-hero.png'), fullPage: false });
     await page.locator('#theme-toggle').click();
 
-    // 12. Responsive checks (768px, 390px, 320px)
-    for (const w of [768, 390, 320]) {
+    // 12. Responsive checks around the navigation breakpoint and on small screens.
+    for (const w of [1057, 1056, 768, 390, 320]) {
       await page.setViewportSize({ width: w, height: 844 });
       await page.waitForTimeout(250);
       const ovInfo = await page.evaluate(() => {
@@ -225,6 +261,58 @@ function startServer() {
         await page.screenshot({ path: path.join(SHOT_DIR, 'mobile-390.png'), fullPage: false });
       }
     }
+
+    const contents = page.locator('#indice-toggle');
+    await contents.click();
+    assert.equal(await contents.getAttribute('aria-expanded'), 'true');
+    await page.screenshot({ path: path.join(SHOT_DIR, 'mobile-index.png') });
+    await page.getByRole('navigation', { name: 'Contenido del informe' }).getByRole('link', { name: 'Operación diaria' }).click();
+    await page.waitForFunction(() => document.querySelector('.rail-current').textContent === 'Operación diaria');
+    assert.equal(await contents.getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.locator('#operacion').evaluate((el) => el === document.activeElement), true);
+    const fitsBelowIndex = await contents.evaluate((el) => document.getElementById('operacion').getBoundingClientRect().top >= el.getBoundingClientRect().bottom);
+    assert.equal(fitsBelowIndex, true, 'Mobile index covers the section heading');
+    await contents.click();
+    await page.keyboard.press('Escape');
+    assert.equal(await contents.getAttribute('aria-expanded'), 'false');
+    assert.equal(await contents.evaluate((el) => el === document.activeElement), true);
+
+    await heroCapture.click();
+    await page.locator('#lb-zoom').click();
+    assert.equal(await page.locator('#lb-zoom').getAttribute('aria-pressed'), 'true');
+    await page.locator('#lb-view').focus();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.getElementById('lb-view').scrollLeft > 0);
+    assert.equal(await page.locator('#lb-counter').textContent(), '1 / 19');
+    await page.screenshot({ path: path.join(SHOT_DIR, 'mobile-lightbox-zoom.png') });
+    await page.keyboard.press('Escape');
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.locator('#registro-detalle summary').click();
+    await october.click();
+    const resultsInView = await page.locator('#result-count').evaluate((el) => {
+      const { top, bottom } = el.getBoundingClientRect();
+      const indexBottom = document.getElementById('indice-toggle').getBoundingClientRect().bottom;
+      return el === document.activeElement && top >= indexBottom && bottom <= innerHeight;
+    });
+    assert.equal(resultsInView, true, 'Month selection should focus results below the sticky mobile index');
+
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+    await page.reload();
+    const largeTextLayout = await page.evaluate(() => ({
+      fontSize: getComputedStyle(document.documentElement).fontSize,
+      pageFits: document.documentElement.scrollWidth <= innerWidth,
+      benchmarksFit: [...document.querySelectorAll('.bench-card')].every((card) => card.scrollWidth <= card.clientWidth),
+    }));
+    assert.deepEqual(largeTextLayout, { fontSize: '32px', pageFits: true, benchmarksFit: true }, 'Reflow at 320px with 200% text size');
+
+    const noScript = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+    await noScript.goto(url);
+    assert.equal(await noScript.locator('#operacion .area-panel:visible').count(), 6);
+    assert.equal(await noScript.locator('#demostracion figure:visible').count(), 6);
+    assert.equal(await noScript.locator('#commit-list > li:visible').count(), 261);
+    await noScript.close();
 
     assert.deepEqual(errors, [], `Console/page errors: ${errors.join('; ')}`);
     assert.deepEqual(badResponses, [], `Bad HTTP responses: ${badResponses.join('; ')}`);

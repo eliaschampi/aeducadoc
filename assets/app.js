@@ -2,426 +2,425 @@
   'use strict';
 
   const root = document.documentElement;
-  const countFmt = new Intl.NumberFormat('es-PE');
+  const formatCount = new Intl.NumberFormat('es-PE');
 
-  /* 1. Theme toggle */
-  const themeBtn = document.getElementById('theme-toggle');
-  const themeLabel = document.getElementById('theme-label');
+  function initHeader() {
+    const themeButton = document.getElementById('theme-toggle');
+    const printButton = document.getElementById('print-report');
+    const themeKey = 'aeducadoc-theme';
 
-  function applyTheme(theme) {
-    if (theme === 'dark') {
-      root.setAttribute('data-theme', 'dark');
-    } else {
-      root.removeAttribute('data-theme');
+    function applyTheme(dark) {
+      if (dark) root.dataset.theme = 'dark';
+      else delete root.dataset.theme;
+      themeButton.setAttribute('aria-pressed', String(dark));
     }
-    if (themeBtn && themeLabel) {
-      const isDark = theme === 'dark';
-      themeBtn.setAttribute('aria-pressed', String(isDark));
-      themeLabel.textContent = isDark ? 'Modo claro' : 'Modo oscuro';
-    }
-  }
 
-  try {
-    const saved = localStorage.getItem('aeducadoc-theme');
-    if (saved === 'dark' || saved === 'light') {
-      applyTheme(saved);
-    } else {
-      applyTheme('light');
+    try {
+      applyTheme(localStorage.getItem(themeKey) === 'dark');
+    } catch {
+      applyTheme(false);
     }
-  } catch {
-    applyTheme('light');
-  }
 
-  if (themeBtn) {
-    themeBtn.addEventListener('click', () => {
-      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      applyTheme(next);
+    themeButton.addEventListener('click', () => {
+      const dark = root.dataset.theme !== 'dark';
+      applyTheme(dark);
       try {
-        localStorage.setItem('aeducadoc-theme', next);
+        localStorage.setItem(themeKey, dark ? 'dark' : 'light');
       } catch {
-        // Ignore private browsing storage limits
+        // The toggle still works when storage is unavailable.
       }
     });
+
+    printButton.addEventListener('click', () => window.print());
+    themeButton.hidden = false;
+    printButton.hidden = false;
   }
 
-  /* 2. Print button */
-  const printBtn = document.getElementById('print-report');
-  if (printBtn) {
-    printBtn.addEventListener('click', () => window.print());
+  function initContents() {
+    const rail = document.querySelector('.rail');
+    const toggle = document.getElementById('indice-toggle');
+    const currentLabel = rail.querySelector('.rail-current');
+    const entries = [...rail.querySelectorAll('.rail-list a')].map((link) => ({
+      link,
+      label: link.lastElementChild.textContent,
+      target: document.getElementById(link.hash.slice(1)),
+    }));
+    let activeLink = rail.querySelector('[aria-current]');
+    let frame = 0;
+
+    function updateCurrent() {
+      frame = 0;
+      const readingEdge = parseFloat(getComputedStyle(root).scrollPaddingTop) + 2;
+      const entry = entries.findLast(({ target }) => target.getBoundingClientRect().top <= readingEdge) || entries[0];
+      if (entry.link !== activeLink) {
+        activeLink?.removeAttribute('aria-current');
+        entry.link.setAttribute('aria-current', 'location');
+        activeLink = entry.link;
+      }
+      if (currentLabel.textContent !== entry.label) currentLabel.textContent = entry.label;
+    }
+
+    function scheduleUpdate() {
+      if (!frame) frame = requestAnimationFrame(updateCurrent);
+    }
+
+    function setOpen(open) {
+      toggle.setAttribute('aria-expanded', String(open));
+    }
+
+    toggle.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') === 'false'));
+    rail.addEventListener('click', (event) => {
+      if (event.target.closest('a')) setOpen(false);
+    });
+    rail.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || toggle.getAttribute('aria-expanded') === 'false') return;
+      setOpen(false);
+      toggle.focus();
+    });
+    rail.addEventListener('focusout', (event) => {
+      if (event.relatedTarget && !rail.contains(event.relatedTarget)) setOpen(false);
+    });
+    document.addEventListener('click', (event) => {
+      if (!rail.contains(event.target)) setOpen(false);
+    });
+
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('hashchange', scheduleUpdate);
+    window.addEventListener('resize', () => {
+      if (!toggle.getClientRects().length) setOpen(false);
+      scheduleUpdate();
+    });
+    if ('ResizeObserver' in window) {
+      new ResizeObserver(scheduleUpdate).observe(document.getElementById('contenido'));
+    }
+
+    toggle.hidden = false;
+    rail.classList.add('is-enhanced');
+    updateCurrent();
   }
 
-  /* 3. Lightbox native <dialog> */
-  const lightbox = document.getElementById('lightbox');
-  const lbImg = document.getElementById('lb-img');
-  const lbTitle = document.getElementById('lb-title');
-  const lbCaption = document.getElementById('lb-caption');
-  const lbLink = document.getElementById('lb-link');
-  const lbCounter = document.getElementById('lb-counter');
-  const lbPrev = document.getElementById('lb-prev');
-  const lbNext = document.getElementById('lb-next');
-  const lbClose = document.getElementById('lb-close');
+  function initFragmentLinks() {
+    function openLinkedDetails(hash) {
+      const target = document.getElementById(hash.slice(1));
+      const details = target?.closest('details:not([open])');
+      if (!details) return;
+      details.open = true;
+      return target;
+    }
 
-  const gallery = [];
-  let galleryIdx = 0;
-  let lastTrigger = null;
+    function revealFragment() {
+      openLinkedDetails(window.location.hash)?.scrollIntoView({ block: 'start' });
+    }
 
-  function collectGallery() {
-    gallery.length = 0;
-    const seen = new Set();
-    document.querySelectorAll('[data-gallery-item]').forEach((el) => {
-      const src = el.dataset.src;
-      if (!src || seen.has(src)) return;
-      seen.add(src);
-      gallery.push({
-        src,
-        title: el.dataset.title || '',
-        caption: el.dataset.caption || '',
-        url: el.dataset.url || 'https://carrioneduca.edu.pe/',
-        route: el.dataset.route || '/',
+    document.addEventListener('click', (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest('a[href^="#"]');
+      if (link) openLinkedDetails(link.hash);
+    });
+    window.addEventListener('hashchange', revealFragment);
+    revealFragment();
+  }
+
+  function initTabs(group) {
+    const tabList = group.querySelector('[role="tablist"]');
+    const tabs = [...tabList.querySelectorAll('[role="tab"]')];
+    const panels = tabs.map((tab) => document.getElementById(tab.getAttribute('aria-controls')));
+
+    function selectTab(selectedIndex) {
+      tabs.forEach((tab, index) => {
+        const selected = index === selectedIndex;
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        panels[index].hidden = !selected;
+        panels[index].tabIndex = 0;
+      });
+    }
+
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => selectTab(index));
+      tab.addEventListener('keydown', (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        let nextIndex;
+        switch (event.key) {
+          case 'ArrowLeft': nextIndex = (index - 1 + tabs.length) % tabs.length; break;
+          case 'ArrowRight': nextIndex = (index + 1) % tabs.length; break;
+          case 'Home': nextIndex = 0; break;
+          case 'End': nextIndex = tabs.length - 1; break;
+          default: return;
+        }
+        event.preventDefault();
+        selectTab(nextIndex);
+        tabs[nextIndex].focus();
       });
     });
+
+    selectTab(tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true'));
+    tabList.hidden = false;
   }
 
-  function renderLightbox(index) {
-    if (!gallery.length) return;
-    galleryIdx = (index + gallery.length) % gallery.length;
-    const item = gallery[galleryIdx];
-    lbImg.src = item.src;
-    lbImg.alt = item.title;
-    lbTitle.textContent = item.title;
-    lbCaption.textContent = item.caption;
-    lbLink.href = item.url;
-    lbLink.querySelector('span').textContent = `carrioneduca.edu.pe${item.route}`;
-    lbCounter.textContent = `${galleryIdx + 1} / ${gallery.length}`;
-  }
-
-  function openLightbox(itemData, triggerEl) {
-    if (!lightbox || typeof lightbox.showModal !== 'function') return;
-    lastTrigger = triggerEl || document.activeElement;
-    collectGallery();
-    let idx = gallery.findIndex((g) => g.src === itemData.src);
-    if (idx === -1) {
-      gallery.unshift(itemData);
-      idx = 0;
+  function readCapture(trigger) {
+    if (trigger.dataset.src) {
+      const { src, title, caption, url } = trigger.dataset;
+      return { src, title, caption, url };
     }
-    renderLightbox(idx);
-    lightbox.showModal();
+    const figure = trigger.closest('figure');
+    const caption = figure.querySelector('figcaption');
+    return {
+      src: trigger.querySelector('img').getAttribute('src'),
+      title: caption.querySelector('strong').textContent,
+      caption: caption.querySelector('p').textContent,
+      url: figure.querySelector('a').href,
+    };
   }
 
-  if (lightbox) {
-    lbClose?.addEventListener('click', () => lightbox.close());
-    lbPrev?.addEventListener('click', () => renderLightbox(galleryIdx - 1));
-    lbNext?.addEventListener('click', () => renderLightbox(galleryIdx + 1));
+  function initLightbox() {
+    const dialog = document.getElementById('lightbox');
+    if (typeof dialog.showModal !== 'function') return;
 
-    lightbox.addEventListener('click', (e) => {
-      if (e.target === lightbox) lightbox.close();
-    });
+    const image = document.getElementById('lb-img');
+    const title = document.getElementById('lb-title');
+    const caption = document.getElementById('lb-caption');
+    const link = document.getElementById('lb-link');
+    const counter = document.getElementById('lb-counter');
+    const view = document.getElementById('lb-view');
+    const zoom = document.getElementById('lb-zoom');
+    const zoomHelp = document.getElementById('lb-zoom-help');
+    const triggers = document.querySelectorAll('[data-open-lightbox]');
+    const captures = new Map();
 
-    lightbox.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        renderLightbox(galleryIdx - 1);
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        renderLightbox(galleryIdx + 1);
-      }
-    });
-
-    lightbox.addEventListener('close', () => {
-      if (lastTrigger && typeof lastTrigger.focus === 'function') {
-        lastTrigger.focus();
-      }
-    });
-  }
-
-  document.addEventListener('click', (e) => {
-    const trigger = e.target.closest('[data-open-lightbox]');
-    if (!trigger) return;
-    openLightbox(
-      {
-        src: trigger.dataset.src,
-        title: trigger.dataset.title || '',
-        caption: trigger.dataset.caption || '',
-        url: trigger.dataset.url || 'https://carrioneduca.edu.pe/',
-        route: trigger.dataset.route || '/',
-      },
-      trigger,
-    );
-  });
-
-  /* 4. Reusable Frame Switcher (Hero Showcase + Control de avance + Daily Ops thumbs) */
-  function bindFrameSwitcher(containerSelector) {
-    document.querySelectorAll(containerSelector).forEach((rootEl) => {
-      const triggers = [...rootEl.querySelectorAll('[data-frame-tab]')];
-      const img = rootEl.querySelector('[data-frame-img]');
-      const triggerBtn = rootEl.querySelector('[data-frame-lightbox]');
-      const urlText = rootEl.querySelector('[data-frame-url-text]');
-      const openLink = rootEl.querySelector('[data-frame-open]');
-      const titleEl = rootEl.querySelector('[data-frame-title]');
-      const captionEl = rootEl.querySelector('[data-frame-caption]');
-
-      if (!triggers.length || !img) return;
-
-      function activate(btn) {
-        for (const t of triggers) {
-          const active = t === btn;
-          if (t.hasAttribute('aria-selected')) t.setAttribute('aria-selected', String(active));
-          if (t.hasAttribute('aria-pressed')) t.setAttribute('aria-pressed', String(active));
-        }
-        const { src, title, caption, url, route } = btn.dataset;
-        img.src = src;
-        img.alt = title;
-        if (urlText) urlText.textContent = `carrioneduca.edu.pe${route}`;
-        if (openLink) openLink.href = url;
-        if (titleEl) titleEl.textContent = title;
-        if (captionEl) captionEl.textContent = caption;
-        if (triggerBtn) {
-          triggerBtn.dataset.src = src;
-          triggerBtn.dataset.title = title;
-          triggerBtn.dataset.caption = caption;
-          triggerBtn.dataset.url = url;
-          triggerBtn.dataset.route = route;
-        }
-      }
-
-      for (const btn of triggers) {
-        btn.addEventListener('click', () => activate(btn));
-      }
-    });
-  }
-
-  bindFrameSwitcher('[data-frame-switcher]');
-
-  /* 5. Milestone chart point jump */
-  const milestoneDetails = document.getElementById('detalle-hitos');
-  const milestonePointBtns = [...document.querySelectorAll('[data-milestone-jump]')];
-
-  function focusMilestone(targetId, activeBtn) {
-    if (milestoneDetails) milestoneDetails.open = true;
-    document.querySelectorAll('.milestone-row.is-focused').forEach((el) => el.classList.remove('is-focused'));
-    milestonePointBtns.forEach((b) => b.setAttribute('aria-pressed', String(b === activeBtn)));
-    const row = document.getElementById(targetId);
-    if (row) {
-      row.classList.add('is-focused');
-      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      row.focus({ preventScroll: true });
-    }
-  }
-
-  for (const btn of milestonePointBtns) {
-    btn.addEventListener('click', () => focusMilestone(btn.dataset.milestoneJump, btn));
-  }
-
-  /* 6. Control de avance interactive rule simulator */
-  const simRange = document.getElementById('sim-minutes');
-  const simMinutesOut = document.getElementById('sim-minutes-out');
-  const simDeclare = document.getElementById('sim-declare');
-  const simFill = document.getElementById('sim-fill-b');
-  const simStatus = document.getElementById('sim-status-b');
-  const simBadge = document.getElementById('sim-badge-b');
-  const simCourseOut = document.getElementById('sim-course-out');
-
-  function updateSimulator() {
-    if (!simRange || !simDeclare || !simFill || !simStatus) return;
-    const planned = 240;
-    const mins = Number(simRange.value);
-    const pct = Math.round((mins / planned) * 100);
-    const reachedThreshold = mins >= 216; // Exact 90% domain rule
-    const declared = simDeclare.checked;
-    const concluded = reachedThreshold || declared;
-
-    simFill.style.width = `${Math.min(100, pct)}%`;
-    simFill.classList.toggle('is-done', concluded);
-
-    if (simMinutesOut) {
-      const diff = mins - planned;
-      const diffText = diff === 0 ? '0 min' : diff > 0 ? `+${diff} min` : `${diff} min`;
-      simMinutesOut.textContent = `${mins} de ${planned} min (${pct} % · diferencia ${diffText})`;
+    // Prefer gallery captions for shared screenshots, while keeping milestone-only images reachable.
+    const sources = [
+      ...document.querySelectorAll('[data-gallery-item]'),
+      ...document.querySelectorAll('[data-open-lightbox]:not([data-gallery-item])'),
+    ];
+    for (const trigger of sources) {
+      const item = readCapture(trigger);
+      if (!captures.has(item.src)) captures.set(item.src, item);
     }
 
-    if (reachedThreshold) {
-      simStatus.textContent = 'Concluido automáticamente (≥ 90 % de horas dictadas)';
-      simBadge.textContent = 'Concluido · ≥ 90 %';
-      simBadge.className = 'badge badge-success';
-    } else if (declared) {
-      simStatus.textContent = 'Concluido por declaración autorizada de Coordinación (se conservan las horas reales)';
-      simBadge.textContent = 'Concluido · Coordinación';
-      simBadge.className = 'badge badge-success';
-    } else {
-      const missing = 216 - mins;
-      simStatus.textContent = `En curso · faltan ${missing} min para el cierre automático del 90 %`;
-      simBadge.textContent = 'En curso';
-      simBadge.className = 'badge badge-brand';
+    const gallery = [...captures.values()];
+    let index = 0;
+    let opener;
+    let openedCapture;
+
+    function setZoom(enabled) {
+      zoom.setAttribute('aria-pressed', String(enabled));
+      view.classList.toggle('is-zoomed', enabled);
+      view.tabIndex = enabled ? 0 : -1;
+      zoomHelp.hidden = !enabled;
+      view.scrollTo({ top: 0, left: 0 });
     }
 
-    if (simCourseOut) {
-      // Suppose the course has 2 topics of 4h each; topic 1 already done in 5° B
-      const coursePct = concluded ? 100 : 50;
-      simCourseOut.textContent = concluded
-        ? `Avance ponderado del curso en 5.º B: ${coursePct} % (2 de 2 temas concluidos · se auditan los ${mins} min reales dictados).`
-        : `Avance ponderado del curso en 5.º B: ${coursePct} % (1 de 2 temas concluidos · el tema actual no suma al % final hasta concluir).`;
+    function showCapture(nextIndex) {
+      index = (nextIndex + gallery.length) % gallery.length;
+      const item = gallery[index].src === openedCapture.src ? openedCapture : gallery[index];
+      const url = new URL(item.url);
+      setZoom(false);
+      image.src = item.src;
+      image.alt = item.title;
+      title.textContent = item.title;
+      caption.textContent = item.caption;
+      link.href = url.href;
+      link.querySelector('span').textContent = `${url.host}${url.pathname}`;
+      counter.textContent = `${index + 1} / ${gallery.length}`;
     }
-  }
 
-  simRange?.addEventListener('input', updateSimulator);
-  simDeclare?.addEventListener('change', updateSimulator);
-  updateSimulator();
-
-  /* 7. Tab Panels (Section 03 Operational Areas & Section 04 Crisis Simulator) */
-  function bindTabGroup(groupSelector) {
-    document.querySelectorAll(groupSelector).forEach((group) => {
-      const tabs = [...group.querySelectorAll(':scope > [role="tablist"] [role="tab"], :scope > .showcase-bar > [role="tablist"] [role="tab"]')];
-      const panels = [...group.querySelectorAll(':scope > [role="tabpanel"]')];
-
-      function selectTab(tab) {
-        const targetId = tab.getAttribute('aria-controls');
-        for (const t of tabs) {
-          const active = t === tab;
-          t.setAttribute('aria-selected', String(active));
-          t.tabIndex = active ? 0 : -1;
-        }
-        for (const p of panels) {
-          p.hidden = p.id !== targetId;
-        }
-      }
-
-      tabs.forEach((tab, i) => {
-        tab.addEventListener('click', () => selectTab(tab));
-        tab.addEventListener('keydown', (e) => {
-          if (e.key === 'ArrowRight') {
-            e.preventDefault();
-            const next = tabs[(i + 1) % tabs.length];
-            selectTab(next);
-            next.focus();
-          } else if (e.key === 'ArrowLeft') {
-            e.preventDefault();
-            const prev = tabs[(i - 1 + tabs.length) % tabs.length];
-            selectTab(prev);
-            prev.focus();
-          }
-        });
+    for (const trigger of triggers) {
+      trigger.disabled = false;
+      trigger.hidden = false;
+      trigger.addEventListener('click', () => {
+        opener = trigger;
+        openedCapture = readCapture(trigger);
+        showCapture(gallery.findIndex((item) => item.src === openedCapture.src));
+        dialog.showModal();
       });
+    }
+
+    document.getElementById('lb-close').addEventListener('click', () => dialog.close());
+    document.getElementById('lb-prev').addEventListener('click', () => showCapture(index - 1));
+    document.getElementById('lb-next').addEventListener('click', () => showCapture(index + 1));
+    zoom.addEventListener('click', () => setZoom(zoom.getAttribute('aria-pressed') === 'false'));
+
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) dialog.close();
     });
+    dialog.addEventListener('keydown', (event) => {
+      if (event.target === view && view.classList.contains('is-zoomed')) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      showCapture(index + (event.key === 'ArrowLeft' ? -1 : 1));
+    });
+    dialog.addEventListener('close', () => opener.focus({ preventScroll: true }));
   }
 
-  bindTabGroup('[data-tab-group]');
+  function initSimulator() {
+    const range = document.getElementById('sim-minutes');
+    const declare = document.getElementById('sim-declare');
+    const minutesOut = document.getElementById('sim-minutes-out');
+    const fill = document.getElementById('sim-fill-b');
+    const status = document.getElementById('sim-status-b');
+    const badge = document.getElementById('sim-badge-b');
+    const course = document.getElementById('sim-course-out');
+    const planned = Number(range.max);
+    const threshold = Math.ceil(planned * 0.9);
 
-  /* 8. Section 06 Commit Explorer */
-  const filterForm = document.getElementById('commit-filters');
-  const rangeSelect = document.getElementById('commit-range');
-  const moduleSelect = document.getElementById('commit-module');
-  const kindSelect = document.getElementById('commit-kind');
-  const searchInput = document.getElementById('commit-search');
-  const resultCount = document.getElementById('result-count');
-  const emptyResults = document.getElementById('empty-results');
-  const loadMoreBtn = document.getElementById('load-more-commits');
-  const showAllBtn = document.getElementById('show-all-commits');
+    function render() {
+      const minutes = Number(range.value);
+      const percent = Math.round(minutes / planned * 100);
+      const automatic = minutes >= threshold;
+      const concluded = automatic || declare.checked;
+      const difference = minutes - planned;
 
-  function normalize(str) {
-    return (str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  }
+      fill.style.width = `${percent}%`;
+      fill.classList.toggle('is-done', concluded);
+      minutesOut.textContent = `${minutes} de ${planned} min (${percent} % · diferencia ${difference} min)`;
+      badge.classList.toggle('badge-success', concluded);
+      badge.classList.toggle('badge-brand', !concluded);
 
-  const commitRows = [...document.querySelectorAll('#commit-list > li')].map((el) => ({
-    el,
-    scope: (el.dataset.scope || '').split(' '),
-    mod: el.dataset.module || '',
-    kind: el.dataset.kind || '',
-    text: normalize(`${el.textContent} ${el.dataset.sha || ''} ${el.dataset.search || ''}`),
-  }));
-
-  let pageLimit = 25;
-
-  function renderCommits() {
-    if (!commitRows.length || !rangeSelect) return;
-    const words = normalize(searchInput?.value || '').split(/\s+/).filter(Boolean);
-    const matching = [];
-
-    for (const row of commitRows) {
-      const okRange = rangeSelect.value === 'main' || row.scope.includes(rangeSelect.value);
-      const okMod = !moduleSelect || moduleSelect.value === 'todo' || row.mod === moduleSelect.value;
-      const okKind = !kindSelect || kindSelect.value === 'todo' || row.kind === kindSelect.value;
-      const okSearch = words.every((w) => row.text.includes(w));
-      if (okRange && okMod && okKind && okSearch) {
-        matching.push(row);
+      if (automatic) {
+        status.textContent = 'Concluido automáticamente (≥ 90 % de horas dictadas)';
+        badge.textContent = 'Concluido · ≥ 90 %';
+      } else if (declare.checked) {
+        status.textContent = 'Concluido por declaración autorizada de Coordinación (se conservan las horas reales)';
+        badge.textContent = 'Concluido · Coordinación';
       } else {
-        row.el.hidden = true;
+        status.textContent = `En curso · faltan ${threshold - minutes} min para el cierre automático del 90 %`;
+        badge.textContent = 'En curso';
       }
+
+      // The example course has two equally weighted topics, one already concluded.
+      course.textContent = concluded
+        ? `Avance ponderado del curso en 5.º B: 100 % (2 de 2 temas concluidos · se auditan los ${minutes} min reales dictados).`
+        : 'Avance ponderado del curso en 5.º B: 50 % (1 de 2 temas concluidos · el tema actual no suma al % final hasta concluir).';
     }
 
-    matching.forEach((row, idx) => {
-      row.el.hidden = idx >= pageLimit;
-    });
-
-    const shown = Math.min(matching.length, pageLimit);
-    if (resultCount) {
-      resultCount.textContent = matching.length === 0
-        ? '0 commits encontrados'
-        : `Mostrando ${countFmt.format(shown)} de ${countFmt.format(matching.length)} commits`;
+    range.addEventListener('input', render);
+    declare.addEventListener('change', render);
+    for (const button of document.querySelectorAll('[data-sim-preset]')) {
+      button.addEventListener('click', () => {
+        const preset = button.dataset.simPreset;
+        range.value = preset === 'umbral' ? threshold : range.defaultValue;
+        declare.checked = preset === 'coordinacion';
+        render();
+      });
     }
-    if (emptyResults) emptyResults.hidden = matching.length !== 0;
-    const hasMore = matching.length > shown;
-    if (loadMoreBtn) loadMoreBtn.hidden = !hasMore;
-    if (showAllBtn) showAllBtn.hidden = !hasMore;
+
+    render();
+    range.closest('.sim-controls').hidden = false;
   }
 
-  if (filterForm) {
-    filterForm.addEventListener('submit', (e) => e.preventDefault());
-    filterForm.addEventListener('input', () => {
-      pageLimit = 25;
-      renderCommits();
-    });
-    filterForm.addEventListener('change', () => {
-      pageLimit = 25;
-      renderCommits();
-    });
+  function normalizeSearch(text) {
+    return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   }
 
-  loadMoreBtn?.addEventListener('click', () => {
-    pageLimit += 35;
-    renderCommits();
-  });
-
-  showAllBtn?.addEventListener('click', () => {
-    pageLimit = commitRows.length;
-    renderCommits();
-  });
-
-  renderCommits();
-
-  /* 9. Active Navigation Scrollspy */
-  const railLinks = [...document.querySelectorAll('.rail-list a[href^="#"]')];
-  const sections = railLinks
-    .map((a) => document.getElementById(a.getAttribute('href').slice(1)))
-    .filter(Boolean);
-
-  function setCurrentNav(id) {
-    for (const link of railLinks) {
-      if (link.getAttribute('href') === `#${id}`) {
-        link.setAttribute('aria-current', 'location');
-      } else {
-        link.removeAttribute('aria-current');
-      }
+  function updateOptionCounts(select, rows, field) {
+    const counts = new Map();
+    for (const row of rows) {
+      const value = row[field];
+      counts.set(value, (counts.get(value) || 0) + 1);
+    }
+    for (const option of select.querySelectorAll('[data-label]')) {
+      option.textContent = `${option.dataset.label} · ${formatCount.format(counts.get(option.value) || 0)}`;
     }
   }
 
-  if ('IntersectionObserver' in window && sections.length) {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((en) => en.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible.length) {
-          setCurrentNav(visible[0].target.id);
+  function initCommitExplorer() {
+    const form = document.getElementById('commit-filters');
+    const details = form.closest('details');
+    const range = document.getElementById('commit-range');
+    const module = document.getElementById('commit-module');
+    const kind = document.getElementById('commit-kind');
+    const search = document.getElementById('commit-search');
+    const count = document.getElementById('result-count');
+    const empty = document.getElementById('empty-results');
+    const more = document.getElementById('load-more-commits');
+    const all = document.getElementById('show-all-commits');
+    const monthButtons = [...document.querySelectorAll('[data-commit-month]')];
+    const rows = [...document.querySelectorAll('#commit-list > li')].map((element) => ({
+      element,
+      audited: element.dataset.scope.includes('periodo'),
+      month: element.querySelector('time').dateTime.slice(0, 7),
+      module: element.dataset.module,
+      kind: element.dataset.kind,
+      text: normalizeSearch(`${element.textContent} ${element.dataset.sha} ${element.dataset.search}`),
+    }));
+    const pageSize = 25;
+    let limit = pageSize;
+    let previousRange;
+
+    function render() {
+      const selectedRange = range.value;
+      const words = normalizeSearch(search.value).split(/\s+/).filter(Boolean);
+      const scoped = rows.filter((row) =>
+        selectedRange === 'main' || selectedRange === row.month || (selectedRange === 'periodo' && row.audited),
+      );
+      if (selectedRange !== previousRange) {
+        updateOptionCounts(module, scoped, 'module');
+        updateOptionCounts(kind, scoped, 'kind');
+        for (const button of monthButtons) {
+          button.setAttribute('aria-pressed', String(button.dataset.commitMonth === selectedRange));
         }
-      },
-      { rootMargin: '-18% 0px -65% 0px', threshold: 0 },
-    );
-    sections.forEach((sec) => observer.observe(sec));
+        previousRange = selectedRange;
+      }
+
+      const matching = scoped.filter((row) =>
+        (module.value === 'todo' || row.module === module.value) &&
+        (kind.value === 'todo' || row.kind === kind.value) &&
+        words.every((word) => row.text.includes(word)),
+      );
+
+      const visible = new Set(matching.slice(0, limit));
+      for (const row of rows) row.element.hidden = !visible.has(row);
+
+      const total = matching.length;
+      count.textContent = total
+        ? `Mostrando ${formatCount.format(visible.size)} de ${formatCount.format(total)} ${total === 1 ? 'entrega' : 'entregas'}`
+        : '0 entregas encontradas';
+      empty.hidden = total !== 0;
+      const hasMore = total > visible.size;
+      more.hidden = !hasMore;
+      all.hidden = !hasMore;
+      return matching;
+    }
+
+    function resetPage() {
+      limit = pageSize;
+      render();
+    }
+
+    function extendPage(nextLimit) {
+      const previousLimit = limit;
+      limit = nextLimit;
+      render()[previousLimit]?.element.focus();
+    }
+
+    form.addEventListener('submit', (event) => event.preventDefault());
+    form.addEventListener('input', resetPage);
+    form.addEventListener('reset', () => requestAnimationFrame(resetPage));
+    more.addEventListener('click', () => extendPage(limit + 35));
+    all.addEventListener('click', () => extendPage(rows.length));
+
+    for (const button of monthButtons) {
+      button.disabled = false;
+      button.addEventListener('click', () => {
+        range.value = button.dataset.commitMonth;
+        details.open = true;
+        resetPage();
+        count.focus({ preventScroll: true });
+        count.scrollIntoView({ block: 'start' });
+      });
+    }
+
+    document.getElementById('cadence-help').hidden = false;
+    form.hidden = false;
+    render();
   }
 
-  window.addEventListener('hashchange', () => {
-    const id = (window.location.hash || '#resumen').slice(1);
-    if (id) setCurrentNav(id);
-  });
-  setCurrentNav((window.location.hash || '#resumen').slice(1));
+  initHeader();
+  document.querySelectorAll('[data-tab-group]').forEach(initTabs);
+  initLightbox();
+  initSimulator();
+  initCommitExplorer();
+  initFragmentLinks();
+  initContents();
 })();

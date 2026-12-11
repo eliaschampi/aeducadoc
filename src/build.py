@@ -6,11 +6,13 @@ Cero referencias a GitHub, localhost o informes PDF internos.
 """
 
 from collections import Counter
+from dataclasses import dataclass
 from datetime import date, datetime
 from html import escape
 from pathlib import Path
 import re
 import subprocess
+from textwrap import indent
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -196,6 +198,226 @@ MILESTONES = [
         "ficha-alumno.webp",
     ),
 ]
+
+
+@dataclass(frozen=True)
+class Capture:
+    label: str
+    file: str
+    title: str
+    caption: str
+    route: str
+    size: tuple[int, int] = (1600, 1012)
+
+    @property
+    def src(self) -> str:
+        return f"./assets/screens/{self.file}.webp"
+
+
+OVERVIEW_CAPTURES = (
+    Capture(
+        "Control de avance", "control-avance-lista", "Control de avance · Listado por sección",
+        "Compara en una sola pantalla el porcentaje real de los 8 cursos de una sección, temas concluidos, docentes asignados, última clase dictada y exportación a Excel.",
+        "/course-plans",
+    ),
+    Capture(
+        "Rendimiento", "evaluaciones-rendimiento", "Rendimiento académico · Evolución de la sección",
+        "Serie histórica de evaluaciones mensuales con promedio general, distribución por bandas y ranking, calculada en una sola sentencia SQL (46 → 21 ms).",
+        "/evaluations/analytics",
+    ),
+    Capture(
+        "Caja", "caja-reporte", "Caja · Reporte mensual y conciliación diaria",
+        "Saldo inicial, ingresos, salidas netas descontando vueltos y saldo final continuo, con acceso inmediato a los comprobantes de cada día.",
+        "/cashbox/report",
+    ),
+    Capture(
+        "Drive", "drive-compartir", "Drive institucional · Compartir por sección o sede",
+        "Carpetas en modo solo lectura compartidas directamente con toda una sección o sede, sin enlaces públicos inseguros y con control de cuota.",
+        "/drive",
+    ),
+    Capture(
+        "Asistencia", "asistencia-escaneo", "Asistencia · Escaneo rápido con cámara y sonido",
+        "Registro continuo desde celular o lector de código con confirmación sonora diferenciada, búsqueda rápida para carnet olvidado y bloqueo de duplicados.",
+        "/attendance/scan",
+    ),
+    Capture(
+        "Inicio", "inicio", "Inicio · Panel general de sede",
+        "Accesos según permiso efectivo, gráfica de matrículas por ciclo y listado de alumnos recién registrados en la sede activa.",
+        "/",
+    ),
+)
+
+PROGRESS_CAPTURES = (
+    Capture(
+        "Detalle del curso", "control-avance-detalle", "Control de avance · Detalle de Álgebra (1.º A)",
+        "Muestra el 75 % de avance real (3 de 4 temas concluidos, 5 h de 8 h), el docente asignado por unidad y la diferencia en horas por cada tema.",
+        "/course-plans",
+    ),
+    Capture(
+        "Listado de sección", "control-avance-lista", "Control de avance · Listado general de la sección",
+        "Resumen comparativo de los 8 cursos de 1.º A con barras de progreso, cantidad de docentes asignados, última clase y exportación Excel.",
+        "/course-plans",
+    ),
+    Capture(
+        "Editor de temario", "control-avance-editor", "Control de avance · Editor compacto de temario",
+        "Asigna secciones, docente por unidad, horas en múltiplos de media hora y orden de temas. Bloquea automáticamente secciones o temas que ya tienen clases registradas.",
+        "/course-plans",
+    ),
+)
+
+EVALUATION_CAPTURES = (
+    Capture(
+        "Evolución de sección", "evaluaciones-rendimiento", "Rendimiento · Evolución del promedio por sección",
+        "8 evaluaciones mensuales graficadas en una sola consulta SQL (21 ms), con filtros de curso, distribución y ranking.",
+        "/evaluations/analytics",
+    ),
+    Capture(
+        "Análisis por pregunta", "evaluaciones-preguntas", "Evaluaciones · Análisis por pregunta",
+        "Aciertos, errores, blancos y porcentaje de acierto por cada pregunta del examen.",
+        "/evaluations",
+    ),
+    Capture(
+        "Promedio por curso", "evaluaciones-promedio", "Evaluaciones · Promedio por curso",
+        "Comparativa visual del promedio obtenido en cada curso evaluado.",
+        "/evaluations",
+    ),
+)
+
+CASHBOX_CAPTURES = (
+    Capture(
+        "Resumen diario", "caja-resumen", "Caja · Posición diaria continua",
+        "Saldo inicial, ingresos, salidas y saldo final exacto, con accesos directos a Nuevo ingreso, Nuevo gasto, Rendir y Buscar pago.",
+        "/cashbox",
+    ),
+    Capture(
+        "Comprobantes (Excel)", "caja-ingresos", "Caja · Comprobantes de ingresos",
+        "Historial filtrado de comprobantes con detalle, reimpresión y descarga en Excel.",
+        "/cashbox/incomes",
+    ),
+    Capture(
+        "Reporte mensual", "caja-reporte", "Caja · Reporte mensual",
+        "Consolidado mensual por día con accesos directos a ingresos y salidas.",
+        "/cashbox/report",
+    ),
+)
+
+ATTENDANCE_CAPTURES = (
+    Capture(
+        "Escritorio", "asistencia-escaneo", "Asistencia · Escaneo en escritorio",
+        "Escaneo QR/DNI con activación de sonido, buscador de carnet olvidado y panel de las últimas 8 lecturas.",
+        "/attendance/scan",
+    ),
+    Capture(
+        "Móvil", "asistencia-escaneo-mobile", "Asistencia · Vista móvil para puerta",
+        "Diseño vertical compacto (390 px) optimizado para el auxiliar con una sola mano.",
+        "/attendance/scan", (585, 1266),
+    ),
+)
+
+ENROLLMENT_CAPTURES = (
+    Capture(
+        "Matriculados", "matriculados", "Secretaría · Nómina de matriculados por sección",
+        "Listado por ciclo, grado y sección con código correlativo reservado atómicamente y exportación PDF de la sección completa.",
+        "/students",
+    ),
+    Capture(
+        "Perfil del alumno", "ficha-alumno", "Alumnos · Perfil integral del estudiante",
+        "Reúne matrícula actual, turnos, acceso al portal estudiantil, contactos y recorte de foto para carnet.",
+        "/students/search",
+    ),
+    Capture(
+        "Ciclos académicos", "ciclos", "Administración · Ciclos académicos",
+        "Ciclos de la sede con avance del calendario escolar, grados, secciones y turnos.",
+        "/admin/cycles",
+    ),
+)
+
+ATTENTION_CAPTURE = Capture(
+    "Atenciones", "atenciones", "Tutoría y Psicología · Registro mensual de atenciones",
+    "Listado mensual por sede con vista rápida de detalle, descarga de constancia PDF y edición controlada.",
+    "/student-attentions",
+)
+
+DRIVE_CAPTURES = (
+    Capture(
+        "Compartir por sede", "drive-compartir", "Drive · Compartir carpeta con sección o sede",
+        "Acceso autenticado de solo lectura por personas, sección académica o sede completa, revocable con un clic. Los permisos de solo lectura se heredan en la carpeta.",
+        "/drive",
+    ),
+    Capture(
+        "Mi unidad", "drive", "Drive · Mi unidad",
+        "Espacio privado con carpetas, papelera, compartidos y cuota protegida de 300 MB.",
+        "/drive",
+    ),
+    Capture(
+        "Roles y permisos", "roles-permisos", "Administración · Roles y permisos",
+        "Catálogo centralizado de roles con conteo de permisos y usuarios asignados.",
+        "/admin/roles",
+    ),
+)
+
+ZOOM_ICON = """<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg>"""
+
+
+def build_capture(capture: Capture, *, link_label: str = "Abrir ↗") -> str:
+    width, height = capture.size
+    title = escape(capture.title)
+    frame_class = "browser-frame phone-frame" if height > width else "browser-frame"
+    return f"""<figure class="{frame_class}">
+  <div class="browser-chrome">
+    <span class="browser-url">carrioneduca.edu.pe<wbr>{escape(capture.route)}</span>
+    <a class="btn btn-sm btn-soft" href="{PROD}{escape(capture.route)}" target="_blank" rel="noopener noreferrer">{escape(link_label)}</a>
+  </div>
+  <button type="button" class="screen-trigger" data-open-lightbox data-gallery-item disabled aria-label="Ampliar: {title}">
+    <img src="{capture.src}" alt="{title}" width="{width}" height="{height}" loading="lazy">
+    <span class="screen-zoom-hint" aria-hidden="true">{ZOOM_ICON} Ampliar captura</span>
+  </button>
+  <figcaption class="showcase-caption">
+    <strong>{title}</strong>
+    <p>{escape(capture.caption)}</p>
+  </figcaption>
+</figure>"""
+
+
+def build_capture_gallery(
+    name: str,
+    label: str,
+    captures: tuple[Capture, ...],
+    *,
+    thumbnails: bool = False,
+    link_label: str = "Abrir ↗",
+) -> str:
+    row_class, tab_class = ("thumb-strip", "thumb-btn") if thumbnails else ("tab-row", "tab-btn")
+    tabs = []
+    panels = []
+
+    for number, capture in enumerate(captures, start=1):
+        tab_id = f"tab-captura-{name}-{number}"
+        panel_id = f"captura-{name}-{number}"
+        selected = "true" if number == 1 else "false"
+        tab_label = escape(capture.label)
+        if thumbnails:
+            tab_label = f'<img src="{capture.src}" alt="" width="320" height="202" loading="lazy"><span>{tab_label}</span>'
+
+        tabs.append(
+            f'    <button class="{tab_class}" type="button" role="tab" id="{tab_id}" '
+            f'aria-controls="{panel_id}" aria-selected="{selected}">{tab_label}</button>'
+        )
+        frame = indent(build_capture(capture, link_label=link_label), "      ")
+        panels.append(f"""    <div id="{panel_id}" role="tabpanel" aria-labelledby="{tab_id}">
+{frame}
+    </div>""")
+
+    tabs_html = "\n".join(tabs)
+    panels_html = "\n".join(panels)
+    return f"""<div class="capture-gallery" data-tab-group>
+  <div class="{row_class}" role="tablist" aria-label="{escape(label)}" hidden>
+{tabs_html}
+  </div>
+  <div class="capture-panels">
+{panels_html}
+  </div>
+</div>"""
 
 
 def fmt_int(n: int) -> str:
@@ -431,11 +653,10 @@ def build_milestone_chart(by_short: dict) -> tuple[str, str]:
 
     grid_d = f"M{cut_x} 0V{max_y} M0 {max_y}H{total_days} M0 {max_y*2/3:.2f}H{total_days} M0 {max_y/3:.2f}H{total_days} M0 0H{total_days}"
 
-    chart_html = f"""
-      <div class="milestone-plot" role="group" aria-label="Evolución de hitos acumulados: 0 el 12 de octubre, {cut_count} el 11 de noviembre, {max_y} el 10 de diciembre.">
+    chart_html = f"""      <div class="milestone-plot" role="group" aria-label="Evolución de hitos acumulados: 0 el 12 de octubre, {cut_count} el 11 de noviembre, {max_y} el 10 de diciembre.">
         <svg viewBox="0 0 {total_days} {max_y}" preserveAspectRatio="none" focusable="false" aria-hidden="true">
           <path class="milestone-area" d="{area_d}"/>
-          <path class="milestone-grid" d="{grid_d}"/>
+          <path class="milestone-gridlines" d="{grid_d}"/>
           <path class="milestone-line" d="{line_d}"/>
         </svg>
         <span class="milestone-scale" aria-hidden="true" style="--plot-y:100%">0</span>
@@ -445,14 +666,13 @@ def build_milestone_chart(by_short: dict) -> tuple[str, str]:
         <time class="milestone-date" aria-hidden="true" datetime="2026-10-12" data-align="start" style="--plot-x:0%">12 oct.</time>
         <time class="milestone-date" aria-hidden="true" datetime="2026-11-11" data-align="center" style="--plot-x:{cut_pct:.3f}%">11 nov.</time>
         <span class="milestone-point" style="--plot-x:{cut_pct:.3f}%;--plot-y:{cut_y_pct:.3f}%">
-          <button type="button" data-milestone-jump="hito-{cut_count}" aria-pressed="false" aria-label="11 de noviembre: {cut_count} hitos acumulados. Abrir detalle del hito {cut_count}.">{cut_count}</button>
+          <a href="#hito-{cut_count}" aria-label="11 de noviembre: {cut_count} hitos acumulados. Abrir detalle del hito {cut_count}.">{cut_count}</a>
         </span>
         <time class="milestone-date" aria-hidden="true" datetime="2026-12-10" data-align="end" style="--plot-x:100%">10 dic.</time>
         <span class="milestone-point" style="--plot-x:100%;--plot-y:0%">
-          <button type="button" data-milestone-jump="hito-{max_y}" aria-pressed="false" aria-label="10 de diciembre: {max_y} hitos acumulados. Abrir detalle del hito {max_y}.">{max_y}</button>
+          <a href="#hito-{max_y}" aria-label="10 de diciembre: {max_y} hitos acumulados. Abrir detalle del hito {max_y}.">{max_y}</a>
         </span>
-      </div>
-    """
+      </div>"""
 
     rows = []
     for m in resolved:
@@ -463,14 +683,14 @@ def build_milestone_chart(by_short: dict) -> tuple[str, str]:
               <time datetime="{m['date'].isoformat()}">{fmt_date_short(m['date'])}</time>
             </div>
             <div class="milestone-row-body">
-              <h4>{m['idx']:02d}. {escape(m['title'])}</h4>
+              <h3>{m['idx']:02d}. {escape(m['title'])}</h3>
               <p>{escape(m['value'])}</p>
               <p class="milestone-difficulty"><strong>Complejidad resuelta:</strong> {escape(m['difficulty'])}</p>
             </div>
             <div class="milestone-row-meta">
               <span class="badge badge-neutral" title="Alcance del cambio de referencia">{m['files_n']} archivos · +{fmt_int(m['ins'])}/−{fmt_int(m['dels'])}</span>
-              <div style="display:flex;gap:.35rem;flex-wrap:wrap;justify-content:flex-end">
-                <button type="button" class="btn btn-sm btn-soft" data-open-lightbox data-src="./assets/screens/{m['screen']}" data-title="{escape(m['title'])}" data-caption="{escape(m['value'])}" data-url="{url}" data-route="{m['route']}">Ver captura</button>
+              <div class="milestone-row-actions">
+                <button type="button" class="btn btn-sm btn-soft" data-open-lightbox data-src="./assets/screens/{m['screen']}" data-title="{escape(m['title'])}" data-caption="{escape(m['value'])}" data-url="{url}" hidden>Ver captura</button>
                 <a class="btn btn-sm" href="{url}" target="_blank" rel="noopener noreferrer">Abrir ruta ↗</a>
               </div>
             </div>
@@ -481,23 +701,23 @@ def build_milestone_chart(by_short: dict) -> tuple[str, str]:
 
 
 def build_cadence_chart(monthly: Counter) -> str:
-    months_order = [(2026, 7), (2026, 8), (2026, 9), (2026, 10), (2026, 11), (2026, 12)]
-    max_val = max(monthly[k] for k in months_order) or 1
+    max_val = max(monthly[END.year, month] for month in MONTH_FULL) or 1
     cols = []
-    for yr, mo in months_order:
-        val = monthly[(yr, mo)]
-        pct = max(10, round((val / max_val) * 100))
-        is_period = mo >= 10
+    for month, label in MONTH_FULL.items():
+        count = monthly[END.year, month]
+        height = round(count / max_val * 100)
+        is_period = month >= START.month
         tag = "Periodo actual" if is_period else "Base v8"
         cols.append(f"""
-          <div class="cadence-col">
-            <span class="cadence-count">{val}</span>
-            <div class="cadence-bar-wrap" aria-hidden="true">
-              <div class="cadence-bar{' is-period' if is_period else ''}" style="height:{pct}%"></div>
-            </div>
-            <span class="cadence-month">{MONTH_FULL[mo]}</span>
+          <button class="cadence-col" type="button" data-commit-month="{END.year}-{month:02d}"
+            aria-pressed="false" aria-label="{label}: {count} entregas. {tag}." disabled>
+            <span class="cadence-count">{count}</span>
+            <span class="cadence-bar-wrap" aria-hidden="true">
+              <span class="cadence-bar{' is-period' if is_period else ''}" style="height:{height}%"></span>
+            </span>
+            <span class="cadence-month">{label}</span>
             <span class="cadence-tag">{tag}</span>
-          </div>
+          </button>
         """)
     return "\n".join(cols)
 
@@ -519,7 +739,7 @@ def build_commit_items(commits: list[dict]) -> str:
 
         search_extra = f"{mod_label} {kind_label} {mod_route}"
         items.append(
-            f'<li class="commit-item" data-scope="{scope_attr}" data-module="{c["module"]}" '
+            f'<li class="commit-item" tabindex="-1" data-scope="{scope_attr}" data-module="{c["module"]}" '
             f'data-kind="{c["kind"]}" data-sha="{c["sha"]}" data-search="{escape(search_extra)}">'
             f'<time class="commit-date" datetime="{c["date"].isoformat()}">{fmt_date_numeric(c["date"])}</time>'
             f'<div class="commit-tags">'
@@ -569,7 +789,7 @@ def build_route_directory() -> str:
           <a class="route-card" href="{url}" target="_blank" rel="noopener noreferrer">
             <strong>{escape(title)}</strong>
             <span>carrioneduca.edu.pe{escape(route)} ↗</span>
-            <small style="color:var(--ink-2);font-size:.78rem;margin-top:.15rem">{escape(desc)}</small>
+            <small>{escape(desc)}</small>
           </a>
         """)
     return "\n".join(cards)
@@ -592,16 +812,18 @@ def generate() -> str:
     for slug, label, _route, _kw in MODULES:
         cnt = sum(1 for c in commits if c["module"] == slug)
         if cnt:
-            module_options.append(f'<option value="{slug}">{escape(label)} · {cnt}</option>')
+            module_options.append(f'<option value="{slug}" data-label="{escape(label)}">{escape(label)} · {cnt}</option>')
 
     kind_options = ['<option value="todo">Todos los tipos</option>']
     for k, (label, _cls) in KIND_LABELS.items():
         cnt = sum(1 for c in commits if c["kind"] == k)
         if cnt:
-            kind_options.append(f'<option value="{k}">{escape(label)} · {cnt}</option>')
+            kind_options.append(f'<option value="{k}" data-label="{escape(label)}">{escape(label)} · {cnt}</option>')
 
-    lock_svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
-    zoom_svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg>'
+    month_options = [
+        f'<option value="{END.year}-{month:02d}">{label} de {END.year} · {summary["monthly"][END.year, month]}</option>'
+        for month, label in MONTH_FULL.items()
+    ]
 
     html = f"""<!doctype html>
 <html lang="es-PE">
@@ -615,7 +837,7 @@ def generate() -> str:
   <link rel="stylesheet" href="./assets/styles.css">
 </head>
 <body>
-  <a class="skip-link" href="#resumen">Saltar al contenido principal</a>
+  <a class="skip-link" href="#contenido">Saltar al contenido principal</a>
 
   <header class="topbar">
     <div class="topbar-inner">
@@ -627,60 +849,73 @@ def generate() -> str:
         </span>
       </a>
       <div class="topbar-actions">
-        <a class="btn btn-primary btn-sm" href="{PROD}/" target="_blank" rel="noopener noreferrer">
-          Abrir Aeduca en vivo ↗
+        <a class="btn btn-primary btn-sm topbar-live" href="{PROD}/" target="_blank" rel="noopener noreferrer" aria-label="Abrir Aeduca en vivo">
+          <span class="topbar-label">Abrir Aeduca en vivo ↗</span><span class="topbar-compact">En vivo ↗</span>
         </a>
-        <button id="theme-toggle" class="btn btn-sm" type="button" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-          <span id="theme-label">Modo oscuro</span>
+        <button id="theme-toggle" class="btn btn-sm topbar-icon" type="button" aria-label="Modo oscuro" aria-pressed="false" title="Modo oscuro" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z"/></svg>
+          <span class="topbar-label">Modo oscuro</span>
         </button>
-        <button id="print-report" class="btn btn-sm" type="button">
+        <button id="print-report" class="btn btn-sm topbar-icon" type="button" aria-label="Imprimir informe" title="Imprimir informe" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8V3h12v5M6 17H4a1 1 0 0 1-1-1v-5a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v5a1 1 0 0 1-1 1h-2M6 14h12v7H6z"/></svg>
-          Imprimir
+          <span class="topbar-label">Imprimir</span>
         </button>
       </div>
     </div>
   </header>
 
   <div class="shell">
-    <aside class="rail" aria-label="Navegación del informe">
-      <p class="rail-title">Recorrido</p>
-      <nav>
-        <ol class="rail-list">
-          <li><a href="#resumen"><span class="rail-num">01</span> Resumen y demo en vivo</a></li>
-          <li><a href="#cronologia"><span class="rail-num">·</span> Hitos acumulados (15)</a></li>
-          <li><a href="#avance"><span class="rail-num">02</span> Control de avance</a></li>
-          <li><a href="#operacion"><span class="rail-num">03</span> Operación diaria</a></li>
-          <li><a href="#ingenieria"><span class="rail-num">04</span> Valor detrás del código</a></li>
-          <li><a href="#validacion"><span class="rail-num">05</span> Validación y cierre</a></li>
-          <li><a href="#registro"><span class="rail-num">06</span> Registro de entregas</a></li>
-        </ol>
-      </nav>
-      <div class="rail-sep"></div>
-      <div class="rail-meta">
-        <div>
-          <strong>Sistema en producción</strong>
-          <div>Dominio oficial Carrión</div>
-          <a class="rail-live-link" href="{PROD}/" target="_blank" rel="noopener noreferrer">carrioneduca.edu.pe ↗</a>
-        </div>
-        <div>
-          <strong>Periodo auditado</strong>
-          <div>12 oct. – 10 dic. 2026</div>
-        </div>
-        <div>
-          <strong>Responsable técnico</strong>
-          <div>Elias Champi Hancco</div>
+    <aside class="rail" aria-label="Índice y datos del informe">
+      <button class="rail-toggle" id="indice-toggle" type="button" aria-controls="indice-contenido" aria-expanded="false" hidden>
+        <span>Índice</span>
+        <span class="rail-current"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="rail-content" id="indice-contenido">
+        <p class="rail-title">Contenido del informe</p>
+        <nav aria-label="Contenido del informe">
+          <ol class="rail-list">
+            <li><a href="#resumen"><span class="rail-num" aria-hidden="true">01</span><span>Resumen y demostración</span></a></li>
+            <li class="rail-subitem"><a href="#cronologia"><span class="rail-num" aria-hidden="true">·</span><span>Hitos acumulados ({len(MILESTONES)})</span></a></li>
+            <li><a href="#avance"><span class="rail-num" aria-hidden="true">02</span><span>Control de avance</span></a></li>
+            <li><a href="#operacion"><span class="rail-num" aria-hidden="true">03</span><span>Operación diaria</span></a></li>
+            <li><a href="#ingenieria"><span class="rail-num" aria-hidden="true">04</span><span>Valor detrás del código</span></a></li>
+            <li><a href="#validacion"><span class="rail-num" aria-hidden="true">05</span><span>Validación y cierre</span></a></li>
+            <li><a href="#registro"><span class="rail-num" aria-hidden="true">06</span><span>Registro de entregas</span></a></li>
+          </ol>
+        </nav>
+        <div class="rail-meta">
+          <div>
+            <strong>Sistema en producción</strong>
+            <div>Dominio oficial Carrión</div>
+            <a class="rail-live-link" href="{PROD}/" target="_blank" rel="noopener noreferrer">carrioneduca.edu.pe ↗</a>
+          </div>
+          <div>
+            <strong>Periodo auditado</strong>
+            <div>12 oct. – 10 dic. 2026</div>
+          </div>
+          <div>
+            <strong>Responsable técnico</strong>
+            <div>Elias Champi Hancco</div>
+          </div>
         </div>
       </div>
     </aside>
 
-    <main id="contenido">
+    <main id="contenido" tabindex="-1">
       <!-- 01 RESUMEN Y SHOWCASE EN VIVO -->
-      <section class="panel panel-hero" id="resumen" aria-labelledby="titulo-principal">
+      <section class="panel panel-hero" id="resumen" aria-labelledby="titulo-principal" tabindex="-1">
         <div class="hero-top">
           <div>
             <p class="hero-eyebrow">Institución Educativa Carrión · Plataforma Unificada</p>
             <h1 class="hero-title" id="titulo-principal"><span>Aeduca v8</span> en marcha: resultados reales e ingeniería verificable</h1>
+            <p class="hero-lead">
+              Aeduca v8 reúne gestión académica, evaluaciones con lectura óptica, asistencia móvil, caja continua, tutoría, mensajería y archivos institucionales en una sola plataforma.
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="#demostracion">Ver capturas ↓</a>
+              <a class="btn" href="#cronologia">Ver los {len(MILESTONES)} hitos</a>
+            </div>
           </div>
           <div class="hero-meta">
             <div>
@@ -694,105 +929,31 @@ def generate() -> str:
           </div>
         </div>
 
-        <p class="hero-lead">
-          Aeduca v8 reúne gestión académica, evaluaciones con lectura óptica, asistencia móvil, caja continua, tutoría, mensajería y archivos institucionales en una sola plataforma. Cada pantalla que verá a continuación corresponde al sistema funcionando hoy y enlaza directamente a su ruta operativa en <strong>carrioneduca.edu.pe</strong>.
-        </p>
+        <ul class="proof-strip" aria-label="Indicadores verificados del sistema">
+          <li><a class="proof-cell" href="#rutas-operativas">
+            <strong class="proof-value">16</strong>
+            <span class="proof-label">Módulos integrados</span>
+            <span class="proof-note">En una sola plataforma unificada</span>
+          </a></li>
+          <li><a class="proof-cell" href="#validacion">
+            <strong class="proof-value">430</strong>
+            <span class="proof-label">Pruebas automatizadas</span>
+            <span class="proof-note">6.139 verificaciones activas</span>
+          </a></li>
+          <li><a class="proof-cell" href="#registro">
+            <strong class="proof-value">{summary['period_count']}</strong>
+            <span class="proof-label">Entregas en 2 meses</span>
+            <span class="proof-note">{summary['total_main']} integradas desde julio</span>
+          </a></li>
+          <li><a class="proof-cell" href="#radiografia">
+            <strong class="proof-value">{fmt_int(metrics['total_loc'])}</strong>
+            <span class="proof-label">Líneas de código y pruebas</span>
+            <span class="proof-note">En {metrics['total_files']} archivos verificados</span>
+          </a></li>
+        </ul>
 
-        <div class="proof-strip" aria-label="Indicadores verificados del sistema">
-          <div class="proof-cell">
-            <div class="proof-value">16</div>
-            <div class="proof-label">Módulos integrados</div>
-            <div class="proof-note">En una sola plataforma unificada</div>
-          </div>
-          <div class="proof-cell">
-            <div class="proof-value">430</div>
-            <div class="proof-label">Pruebas automatizadas</div>
-            <div class="proof-note">6.139 verificaciones activas</div>
-          </div>
-          <div class="proof-cell">
-            <div class="proof-value">{summary['period_count']}</div>
-            <div class="proof-label">Entregas en 2 meses</div>
-            <div class="proof-note">{summary['total_main']} integradas desde julio</div>
-          </div>
-          <div class="proof-cell">
-            <div class="proof-value">{fmt_int(metrics['total_loc'])}</div>
-            <div class="proof-label">Líneas de código y pruebas</div>
-            <div class="proof-note">En {metrics['total_files']} archivos verificados</div>
-          </div>
-        </div>
-
-        <!-- Live Interactive Product Frame -->
-        <div class="showcase" data-frame-switcher>
-          <div class="showcase-bar">
-            <h2>Explora el sistema en vivo por módulo</h2>
-            <div class="tab-row" role="tablist" aria-label="Vistas reales de Aeduca v8">
-              <button class="tab-btn" type="button" role="tab" aria-selected="true" data-frame-tab
-                data-src="./assets/screens/control-avance-lista.webp"
-                data-title="Control de avance · Listado por sección"
-                data-caption="Compara en una sola pantalla el porcentaje real de los 8 cursos de una sección, temas concluidos, docentes asignados, última clase dictada y exportación a Excel."
-                data-url="{PROD}/course-plans"
-                data-route="/course-plans">Control de avance</button>
-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-frame-tab
-                data-src="./assets/screens/evaluaciones-rendimiento.webp"
-                data-title="Rendimiento académico · Evolución de la sección"
-                data-caption="Serie histórica de evaluaciones mensuales con promedio general, distribución por bandas y ranking, calculada en una sola sentencia SQL (46 → 21 ms)."
-                data-url="{PROD}/evaluations/analytics"
-                data-route="/evaluations/analytics">Rendimiento</button>
-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-frame-tab
-                data-src="./assets/screens/caja-reporte.webp"
-                data-title="Caja · Reporte mensual y conciliación diaria"
-                data-caption="Saldo inicial, ingresos, salidas netas descontando vueltos y saldo final continuo, con acceso inmediato a los comprobantes de cada día."
-                data-url="{PROD}/cashbox/report"
-                data-route="/cashbox/report">Caja</button>
-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-frame-tab
-                data-src="./assets/screens/drive-compartir.webp"
-                data-title="Drive institucional · Compartir por sección o sede"
-                data-caption="Carpetas en modo solo lectura compartidas directamente con toda una sección o sede, sin enlaces públicos inseguros y con control de cuota."
-                data-url="{PROD}/drive"
-                data-route="/drive">Drive</button>
-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-frame-tab
-                data-src="./assets/screens/asistencia-escaneo.webp"
-                data-title="Asistencia · Escaneo rápido con cámara y sonido"
-                data-caption="Registro continuo desde celular o lector de código con confirmación sonora diferenciada, búsqueda rápida para carnet olvidado y bloqueo de duplicados."
-                data-url="{PROD}/attendance/scan"
-                data-route="/attendance/scan">Asistencia</button>
-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-frame-tab
-                data-src="./assets/screens/inicio.webp"
-                data-title="Inicio · Panel general de sede"
-                data-caption="Accesos según permiso efectivo, gráfica de matrículas por ciclo y listado de alumnos recién registrados en la sede activa."
-                data-url="{PROD}/"
-                data-route="/">Inicio</button>
-            </div>
-          </div>
-
-          <div class="browser-frame">
-            <div class="browser-chrome">
-              <div class="browser-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-              <div class="browser-url">
-                {lock_svg}
-                <span data-frame-url-text>carrioneduca.edu.pe/course-plans</span>
-              </div>
-              <div class="browser-actions">
-                <a class="btn btn-sm btn-soft" data-frame-open href="{PROD}/course-plans" target="_blank" rel="noopener noreferrer">Abrir demostración ↗</a>
-              </div>
-            </div>
-            <button type="button" class="screen-trigger" data-frame-lightbox data-open-lightbox data-gallery-item
-              data-src="./assets/screens/control-avance-lista.webp"
-              data-title="Control de avance · Listado por sección"
-              data-caption="Compara en una sola pantalla el porcentaje real de los 8 cursos de una sección, temas concluidos, docentes asignados, última clase dictada y exportación a Excel."
-              data-url="{PROD}/course-plans"
-              data-route="/course-plans"
-              aria-label="Ampliar captura de pantalla en tamaño completo">
-              <img data-frame-img src="./assets/screens/control-avance-lista.webp" alt="Control de avance · Listado por sección" width="1600" height="1011" fetchpriority="high">
-              <span class="screen-zoom-hint">{zoom_svg} Ampliar captura</span>
-            </button>
-            <div class="showcase-caption">
-              <p><strong data-frame-title>Control de avance · Listado por sección</strong> — <span data-frame-caption>Compara en una sola pantalla el porcentaje real de los 8 cursos de una sección, temas concluidos, docentes asignados, última clase dictada y exportación a Excel.</span></p>
-            </div>
-          </div>
-        </div>
-
-        <ol class="pillar-list" aria-label="Tres resultados de mayor impacto">
+        <h2 class="subheading" id="resultados-destacados">Tres resultados clave del periodo</h2>
+        <ol class="pillar-list" aria-labelledby="resultados-destacados">
           <li>
             <h3><a href="#avance">1. Control de avance por sección</a></h3>
             <p>Un solo temario por curso y grado permite comparar el avance real de cada sección, identificar al docente de cada clase y exportar a Excel en dos hojas.</p>
@@ -810,12 +971,20 @@ def generate() -> str:
           </li>
         </ol>
 
-        <!-- Cumulative Milestone Timeline -->
-        <div class="milestone-box" id="cronologia">
+        <section class="showcase" id="demostracion" aria-labelledby="titulo-demo" tabindex="-1">
+          <div class="subhead">
+            <h2 id="titulo-demo">Capturas reales y demostraciones por módulo</h2>
+            <p>Cada captura muestra Aeduca en funcionamiento. «Abrir demostración» te lleva a su ruta operativa en carrioneduca.edu.pe.</p>
+          </div>
+{indent(build_capture_gallery("resumen", "Vistas reales de Aeduca v8", OVERVIEW_CAPTURES, link_label="Abrir demostración ↗"), "          ")}
+        </section>
+
+        <!-- Hitos acumulados -->
+        <section class="milestone-box" id="cronologia" aria-labelledby="titulo-hitos" tabindex="-1">
           <div class="milestone-head">
             <div>
-              <h2>Hitos acumulados del periodo (12 oct. – 10 dic.)</h2>
-              <p>Cada escalón representa una capacidad completa y verificada incorporada al sistema, no un conteo superficial de cambios pequeños. Pulsa en los puntos <strong>9</strong> o <strong>15</strong> para inspeccionar su dificultad técnica y demostración.</p>
+              <h2 id="titulo-hitos">Hitos acumulados del periodo (12 oct. – 10 dic.)</h2>
+              <p>Cada escalón representa una capacidad completa y verificada incorporada al sistema. Selecciona <strong>9</strong> o <strong>15</strong> en el gráfico para ir al detalle técnico y a la demostración de ese hito.</p>
             </div>
             <div class="milestone-kpis">
               <span>Al 11 nov.: <strong>9 hitos</strong></span>
@@ -823,27 +992,25 @@ def generate() -> str:
             </div>
           </div>
 
-          {chart_html}
+{indent(chart_html, "    ")}
 
-          <div class="milestone-highlights">
-            <span><strong>27 oct.</strong> Caja idempotente (1 comprobante por intento)</span>
-            <span>·</span>
-            <span><strong>18 nov.</strong> Control de avance curricular</span>
-            <span>·</span>
-            <span><strong>5 dic.</strong> Drive compartido por sección o sede</span>
-          </div>
+          <ul class="milestone-highlights" aria-label="Hitos destacados">
+            <li><a href="#hito-7"><strong>27 oct.</strong> Caja idempotente (1 comprobante por intento)</a></li>
+            <li><a href="#hito-10"><strong>18 nov.</strong> Control de avance curricular</a></li>
+            <li><a href="#hito-14"><strong>5 dic.</strong> Drive compartido por sección o sede</a></li>
+          </ul>
 
           <details class="milestone-details" id="detalle-hitos">
-            <summary>Desplegar los 15 hitos con su complejidad técnica, captura y enlace de demostración</summary>
-            <div class="milestone-grid">
+            <summary>Consultar los {len(MILESTONES)} hitos: complejidad técnica, capturas y demostraciones</summary>
+            <div class="milestone-list">
               {milestone_rows_html}
             </div>
           </details>
-        </div>
+        </section>
       </section>
 
       <!-- 02 CONTROL DE AVANCE -->
-      <section class="panel" id="avance" aria-labelledby="titulo-avance">
+      <section class="panel" id="avance" aria-labelledby="titulo-avance" tabindex="-1">
         <header class="section-head">
           <p class="kicker"><span class="kicker-num">02</span> Entrega principal del periodo</p>
           <h2 id="titulo-avance">Control de avance: un plan común, medición exacta por sección</h2>
@@ -873,60 +1040,13 @@ def generate() -> str:
           </li>
         </ol>
 
-        <!-- 3-view live gallery of Control de avance -->
-        <div data-frame-switcher>
-          <div class="showcase-bar">
-            <h3>Tres pantallas reales del módulo</h3>
-            <div class="tab-row" role="tablist" aria-label="Pantallas de Control de avance">
-              <button class="tab-btn" type="button" role="tab" aria-selected="true" data-frame-tab
-                data-src="./assets/screens/control-avance-detalle.webp"
-                data-title="Control de avance · Detalle de Álgebra (1.º A)"
-                data-caption="Muestra el 75 % de avance real (3 de 4 temas concluidos, 5 h de 8 h), el docente asignado por unidad y la diferencia en horas por cada tema."
-                data-url="{PROD}/course-plans"
-                data-route="/course-plans">Detalle del curso</button>
-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-frame-tab
-                data-src="./assets/screens/control-avance-lista.webp"
-                data-title="Control de avance · Listado general de la sección"
-                data-caption="Resumen comparativo de los 8 cursos de 1.º A con barras de progreso, cantidad de docentes asignados, última clase y exportación Excel."
-                data-url="{PROD}/course-plans"
-                data-route="/course-plans">Listado de sección</button>
-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-frame-tab
-                data-src="./assets/screens/control-avance-editor.webp"
-                data-title="Control de avance · Editor compacto de temario"
-                data-caption="Asigna secciones, docente por unidad, horas en múltiplos de media hora y orden de temas. Bloquea automáticamente secciones o temas que ya tienen clases registradas."
-                data-url="{PROD}/course-plans"
-                data-route="/course-plans">Editor de temario</button>
-            </div>
-          </div>
-
-          <div class="browser-frame">
-            <div class="browser-chrome">
-              <div class="browser-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-              <div class="browser-url">{lock_svg}<span data-frame-url-text>carrioneduca.edu.pe/course-plans</span></div>
-              <div class="browser-actions">
-                <a class="btn btn-sm btn-soft" data-frame-open href="{PROD}/course-plans" target="_blank" rel="noopener noreferrer">Abrir en sistema ↗</a>
-              </div>
-            </div>
-            <button type="button" class="screen-trigger" data-frame-lightbox data-open-lightbox data-gallery-item
-              data-src="./assets/screens/control-avance-detalle.webp"
-              data-title="Control de avance · Detalle de Álgebra (1.º A)"
-              data-caption="Muestra el 75 % de avance real (3 de 4 temas concluidos, 5 h de 8 h), el docente asignado por unidad y la diferencia en horas por cada tema."
-              data-url="{PROD}/course-plans"
-              data-route="/course-plans"
-              aria-label="Ampliar captura de Control de avance">
-              <img data-frame-img src="./assets/screens/control-avance-detalle.webp" alt="Control de avance · Detalle de Álgebra" width="1600" height="1011" loading="lazy">
-              <span class="screen-zoom-hint">{zoom_svg} Ampliar captura</span>
-            </button>
-            <div class="showcase-caption">
-              <p><strong data-frame-title>Control de avance · Detalle de Álgebra (1.º A)</strong> — <span data-frame-caption>Muestra el 75 % de avance real (3 de 4 temas concluidos, 5 h de 8 h), el docente asignado por unidad y la diferencia en horas por cada tema.</span></p>
-            </div>
-          </div>
-        </div>
+        <h3 class="subheading">Tres pantallas reales del módulo</h3>
+{indent(build_capture_gallery("avance", "Pantallas de Control de avance", PROGRESS_CAPTURES, link_label="Abrir en sistema ↗"), "        ")}
 
         <!-- Interactive Simulator -->
         <div class="sim-card" aria-labelledby="sim-titulo">
           <div class="sim-head">
-            <h3 id="sim-titulo">Prueba interactiva de la regla de negocio real</h3>
+            <h3 id="sim-titulo">Simula el cierre de un tema</h3>
             <p>Tema de ejemplo · 4 horas planificadas (240 min) · umbral automático al 90 % (216 min)</p>
           </div>
 
@@ -956,7 +1076,12 @@ def generate() -> str:
               <p class="sim-metrics" id="sim-minutes-out">144 de 240 min (60 % · diferencia −96 min)</p>
               <p class="sim-metrics" id="sim-status-b" role="status">En curso · faltan 72 min para el cierre automático del 90 %</p>
 
-              <div class="sim-controls">
+              <div class="sim-controls" hidden>
+                <div class="sim-presets" role="group" aria-label="Casos de ejemplo">
+                  <button class="btn btn-sm" type="button" data-sim-preset="en-curso">En curso</button>
+                  <button class="btn btn-sm" type="button" data-sim-preset="umbral">Al 90 %</button>
+                  <button class="btn btn-sm" type="button" data-sim-preset="coordinacion">Con autorización</button>
+                </div>
                 <div>
                   <label class="sim-range-label" for="sim-minutes">
                     <span>Minutos dictados</span>
@@ -989,7 +1114,7 @@ def generate() -> str:
       </section>
 
       <!-- 03 OPERACION DIARIA (GALERIA VIVA) -->
-      <section class="panel" id="operacion" aria-labelledby="titulo-operacion">
+      <section class="panel" id="operacion" aria-labelledby="titulo-operacion" tabindex="-1">
         <header class="section-head">
           <p class="kicker"><span class="kicker-num">03</span> Operación diaria en vivo</p>
           <h2 id="titulo-operacion">Qué resuelve Aeduca v8 para cada equipo del colegio</h2>
@@ -998,8 +1123,8 @@ def generate() -> str:
           </p>
         </header>
 
-        <div data-tab-group>
-          <div class="area-tabs" role="tablist" aria-label="Áreas operativas de Aeduca v8">
+        <div class="area-gallery" data-tab-group>
+          <div class="area-tabs" role="tablist" aria-label="Áreas operativas de Aeduca v8" hidden>
             <button class="tab-btn" type="button" role="tab" id="tab-evaluaciones" aria-controls="panel-evaluaciones" aria-selected="true">Evaluaciones y rendimiento</button>
             <button class="tab-btn" type="button" role="tab" id="tab-caja" aria-controls="panel-caja" aria-selected="false" tabindex="-1">Caja continua</button>
             <button class="tab-btn" type="button" role="tab" id="tab-asistencia" aria-controls="panel-asistencia" aria-selected="false" tabindex="-1">Asistencia móvil</button>
@@ -1009,7 +1134,7 @@ def generate() -> str:
           </div>
 
           <!-- Area 1: Evaluaciones -->
-          <div class="area-panel" role="tabpanel" id="panel-evaluaciones" aria-labelledby="tab-evaluaciones" data-frame-switcher>
+          <div class="area-panel" role="tabpanel" id="panel-evaluaciones" aria-labelledby="tab-evaluaciones">
             <div class="area-layout">
               <div class="area-copy">
                 <h3>Evaluaciones, lectura OMR y analítica académica</h3>
@@ -1026,60 +1151,12 @@ def generate() -> str:
                   <a class="btn btn-sm" href="{PROD}/courses" target="_blank" rel="noopener noreferrer">Cursos ↗</a>
                 </div>
               </div>
-              <div>
-                <div class="browser-frame">
-                  <div class="browser-chrome">
-                    <div class="browser-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-                    <div class="browser-url">{lock_svg}<span data-frame-url-text>carrioneduca.edu.pe/evaluations/analytics</span></div>
-                    <div class="browser-actions">
-                      <a class="btn btn-sm btn-soft" data-frame-open href="{PROD}/evaluations/analytics" target="_blank" rel="noopener noreferrer">Abrir ↗</a>
-                    </div>
-                  </div>
-                  <button type="button" class="screen-trigger" data-frame-lightbox data-open-lightbox data-gallery-item
-                    data-src="./assets/screens/evaluaciones-rendimiento.webp"
-                    data-title="Rendimiento · Evolución del promedio por sección"
-                    data-caption="8 evaluaciones mensuales graficadas en una sola consulta SQL (21 ms), con filtros de curso, distribución y ranking."
-                    data-url="{PROD}/evaluations/analytics"
-                    data-route="/evaluations/analytics">
-                    <img data-frame-img src="./assets/screens/evaluaciones-rendimiento.webp" alt="Rendimiento académico de la sección" width="1600" height="1011" loading="lazy">
-                    <span class="screen-zoom-hint">{zoom_svg} Ampliar</span>
-                  </button>
-                </div>
-                <div class="thumb-strip">
-                  <button type="button" class="thumb-btn" aria-pressed="true" data-frame-tab
-                    data-src="./assets/screens/evaluaciones-rendimiento.webp"
-                    data-title="Rendimiento · Evolución del promedio"
-                    data-caption="Evolución histórica de la sección a lo largo de 8 evaluaciones."
-                    data-url="{PROD}/evaluations/analytics"
-                    data-route="/evaluations/analytics">
-                    <img src="./assets/screens/evaluaciones-rendimiento.webp" alt="" width="320" height="202" loading="lazy">
-                    <span>Evolución de sección</span>
-                  </button>
-                  <button type="button" class="thumb-btn" aria-pressed="false" data-frame-tab data-gallery-item
-                    data-src="./assets/screens/evaluaciones-preguntas.webp"
-                    data-title="Evaluaciones · Análisis por pregunta"
-                    data-caption="Aciertos, errores, blancos y porcentaje de acierto por cada pregunta del examen."
-                    data-url="{PROD}/evaluations"
-                    data-route="/evaluations">
-                    <img src="./assets/screens/evaluaciones-preguntas.webp" alt="" width="320" height="202" loading="lazy">
-                    <span>Análisis por pregunta</span>
-                  </button>
-                  <button type="button" class="thumb-btn" aria-pressed="false" data-frame-tab data-gallery-item
-                    data-src="./assets/screens/evaluaciones-promedio.webp"
-                    data-title="Evaluaciones · Promedio por curso"
-                    data-caption="Comparativa visual del promedio obtenido en cada curso evaluado."
-                    data-url="{PROD}/evaluations"
-                    data-route="/evaluations">
-                    <img src="./assets/screens/evaluaciones-promedio.webp" alt="" width="320" height="202" loading="lazy">
-                    <span>Promedio por curso</span>
-                  </button>
-                </div>
-              </div>
+{indent(build_capture_gallery("evaluaciones", "Capturas de Evaluaciones", EVALUATION_CAPTURES, thumbnails=True), "              ")}
             </div>
           </div>
 
           <!-- Area 2: Caja -->
-          <div class="area-panel" role="tabpanel" id="panel-caja" aria-labelledby="tab-caja" hidden data-frame-switcher>
+          <div class="area-panel" role="tabpanel" id="panel-caja" aria-labelledby="tab-caja">
             <div class="area-layout">
               <div class="area-copy">
                 <h3>Caja continua, tickets térmicos y auditoría exacta</h3>
@@ -1097,60 +1174,12 @@ def generate() -> str:
                   <a class="btn btn-sm" href="{PROD}/cashbox/report" target="_blank" rel="noopener noreferrer">Reporte mensual ↗</a>
                 </div>
               </div>
-              <div>
-                <div class="browser-frame">
-                  <div class="browser-chrome">
-                    <div class="browser-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-                    <div class="browser-url">{lock_svg}<span data-frame-url-text>carrioneduca.edu.pe/cashbox</span></div>
-                    <div class="browser-actions">
-                      <a class="btn btn-sm btn-soft" data-frame-open href="{PROD}/cashbox" target="_blank" rel="noopener noreferrer">Abrir ↗</a>
-                    </div>
-                  </div>
-                  <button type="button" class="screen-trigger" data-frame-lightbox data-open-lightbox data-gallery-item
-                    data-src="./assets/screens/caja-resumen.webp"
-                    data-title="Caja · Posición diaria continua"
-                    data-caption="Saldo inicial, ingresos, salidas y saldo final exacto, con accesos directos a Nuevo ingreso, Nuevo gasto, Rendir y Buscar pago."
-                    data-url="{PROD}/cashbox"
-                    data-route="/cashbox">
-                    <img data-frame-img src="./assets/screens/caja-resumen.webp" alt="Resumen diario de Caja" width="1600" height="1011" loading="lazy">
-                    <span class="screen-zoom-hint">{zoom_svg} Ampliar</span>
-                  </button>
-                </div>
-                <div class="thumb-strip">
-                  <button type="button" class="thumb-btn" aria-pressed="true" data-frame-tab
-                    data-src="./assets/screens/caja-resumen.webp"
-                    data-title="Caja · Resumen diario"
-                    data-caption="Posición continua del cajero con saldo inicial, ingresos, salidas y saldo final."
-                    data-url="{PROD}/cashbox"
-                    data-route="/cashbox">
-                    <img src="./assets/screens/caja-resumen.webp" alt="" width="320" height="202" loading="lazy">
-                    <span>Resumen diario</span>
-                  </button>
-                  <button type="button" class="thumb-btn" aria-pressed="false" data-frame-tab data-gallery-item
-                    data-src="./assets/screens/caja-ingresos.webp"
-                    data-title="Caja · Comprobantes de ingresos"
-                    data-caption="Historial filtrado de comprobantes con detalle, reimpresión y descarga en Excel."
-                    data-url="{PROD}/cashbox/incomes"
-                    data-route="/cashbox/incomes">
-                    <img src="./assets/screens/caja-ingresos.webp" alt="" width="320" height="202" loading="lazy">
-                    <span>Comprobantes (Excel)</span>
-                  </button>
-                  <button type="button" class="thumb-btn" aria-pressed="false" data-frame-tab data-gallery-item
-                    data-src="./assets/screens/caja-reporte.webp"
-                    data-title="Caja · Reporte mensual"
-                    data-caption="Consolidado mensual por día con accesos directos a ingresos y salidas."
-                    data-url="{PROD}/cashbox/report"
-                    data-route="/cashbox/report">
-                    <img src="./assets/screens/caja-reporte.webp" alt="" width="320" height="202" loading="lazy">
-                    <span>Reporte mensual</span>
-                  </button>
-                </div>
-              </div>
+{indent(build_capture_gallery("caja", "Capturas de Caja", CASHBOX_CAPTURES, thumbnails=True), "              ")}
             </div>
           </div>
 
           <!-- Area 3: Asistencia -->
-          <div class="area-panel" role="tabpanel" id="panel-asistencia" aria-labelledby="tab-asistencia" hidden>
+          <div class="area-panel" role="tabpanel" id="panel-asistencia" aria-labelledby="tab-asistencia">
             <div class="area-layout">
               <div class="area-copy">
                 <h3>Asistencia estudiantil y control horario del personal</h3>
@@ -1168,38 +1197,14 @@ def generate() -> str:
                 </div>
               </div>
               <div class="mobile-frame-pair">
-                <div class="browser-frame">
-                  <div class="browser-chrome">
-                    <div class="browser-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-                    <div class="browser-url">{lock_svg}<span>carrioneduca.edu.pe/attendance/scan</span></div>
-                  </div>
-                  <button type="button" class="screen-trigger" data-open-lightbox data-gallery-item
-                    data-src="./assets/screens/asistencia-escaneo.webp"
-                    data-title="Asistencia · Escaneo en escritorio"
-                    data-caption="Escaneo QR/DNI con activación de sonido, buscador de carnet olvidado y panel de las últimas 8 lecturas."
-                    data-url="{PROD}/attendance/scan"
-                    data-route="/attendance/scan">
-                    <img src="./assets/screens/asistencia-escaneo.webp" alt="Pantalla de escaneo de asistencia en escritorio" width="1600" height="1011" loading="lazy">
-                    <span class="screen-zoom-hint">{zoom_svg} Ampliar</span>
-                  </button>
-                </div>
-                <div class="phone-frame" aria-label="Vista móvil de escaneo">
-                  <button type="button" class="screen-trigger" data-open-lightbox data-gallery-item
-                    data-src="./assets/screens/asistencia-escaneo-mobile.webp"
-                    data-title="Asistencia · Vista móvil para puerta"
-                    data-caption="Diseño vertical compacto (390 px) optimizado para el auxiliar con una sola mano."
-                    data-url="{PROD}/attendance/scan"
-                    data-route="/attendance/scan">
-                    <img src="./assets/screens/asistencia-escaneo-mobile.webp" alt="Vista móvil de escaneo de asistencia" width="585" height="1266" loading="lazy">
-                    <span class="screen-zoom-hint">{zoom_svg} Móvil</span>
-                  </button>
-                </div>
+{indent(build_capture(ATTENDANCE_CAPTURES[0]), "                ")}
+{indent(build_capture(ATTENDANCE_CAPTURES[1]), "                ")}
               </div>
             </div>
           </div>
 
           <!-- Area 4: Secretaría y matrícula -->
-          <div class="area-panel" role="tabpanel" id="panel-secretaria" aria-labelledby="tab-secretaria" hidden data-frame-switcher>
+          <div class="area-panel" role="tabpanel" id="panel-secretaria" aria-labelledby="tab-secretaria">
             <div class="area-layout">
               <div class="area-copy">
                 <h3>Secretaría, matrículas, traslados y carnets</h3>
@@ -1216,60 +1221,12 @@ def generate() -> str:
                   <a class="btn btn-sm" href="{PROD}/admin/cycles" target="_blank" rel="noopener noreferrer">Ciclos ↗</a>
                 </div>
               </div>
-              <div>
-                <div class="browser-frame">
-                  <div class="browser-chrome">
-                    <div class="browser-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-                    <div class="browser-url">{lock_svg}<span data-frame-url-text>carrioneduca.edu.pe/students</span></div>
-                    <div class="browser-actions">
-                      <a class="btn btn-sm btn-soft" data-frame-open href="{PROD}/students" target="_blank" rel="noopener noreferrer">Abrir ↗</a>
-                    </div>
-                  </div>
-                  <button type="button" class="screen-trigger" data-frame-lightbox data-open-lightbox data-gallery-item
-                    data-src="./assets/screens/matriculados.webp"
-                    data-title="Secretaría · Nómina de matriculados por sección"
-                    data-caption="Listado por ciclo, grado y sección con código correlativo reservado atómicamente y exportación PDF de la sección completa."
-                    data-url="{PROD}/students"
-                    data-route="/students">
-                    <img data-frame-img src="./assets/screens/matriculados.webp" alt="Nómina de alumnos matriculados" width="1600" height="1011" loading="lazy">
-                    <span class="screen-zoom-hint">{zoom_svg} Ampliar</span>
-                  </button>
-                </div>
-                <div class="thumb-strip">
-                  <button type="button" class="thumb-btn" aria-pressed="true" data-frame-tab
-                    data-src="./assets/screens/matriculados.webp"
-                    data-title="Secretaría · Matriculados"
-                    data-caption="Nómina de sección con códigos correlativos y descarga PDF."
-                    data-url="{PROD}/students"
-                    data-route="/students">
-                    <img src="./assets/screens/matriculados.webp" alt="" width="320" height="202" loading="lazy">
-                    <span>Matriculados</span>
-                  </button>
-                  <button type="button" class="thumb-btn" aria-pressed="false" data-frame-tab data-gallery-item
-                    data-src="./assets/screens/ficha-alumno.webp"
-                    data-title="Alumnos · Perfil integral del estudiante"
-                    data-caption="Reúne matrícula actual, turnos, acceso al portal estudiantil, contactos y recorte de foto para carnet."
-                    data-url="{PROD}/students/search"
-                    data-route="/students/search">
-                    <img src="./assets/screens/ficha-alumno.webp" alt="" width="320" height="202" loading="lazy">
-                    <span>Perfil del alumno</span>
-                  </button>
-                  <button type="button" class="thumb-btn" aria-pressed="false" data-frame-tab data-gallery-item
-                    data-src="./assets/screens/ciclos.webp"
-                    data-title="Administración · Ciclos académicos"
-                    data-caption="Ciclos de la sede con avance del calendario escolar, grados, secciones y turnos."
-                    data-url="{PROD}/admin/cycles"
-                    data-route="/admin/cycles">
-                    <img src="./assets/screens/ciclos.webp" alt="" width="320" height="202" loading="lazy">
-                    <span>Ciclos académicos</span>
-                  </button>
-                </div>
-              </div>
+{indent(build_capture_gallery("secretaria", "Capturas de Secretaría", ENROLLMENT_CAPTURES, thumbnails=True), "              ")}
             </div>
           </div>
 
           <!-- Area 5: Psicología y tutoría -->
-          <div class="area-panel" role="tabpanel" id="panel-atenciones" aria-labelledby="tab-atenciones" hidden>
+          <div class="area-panel" role="tabpanel" id="panel-atenciones" aria-labelledby="tab-atenciones">
             <div class="area-layout">
               <div class="area-copy">
                 <h3>Psicología y tutoría: atenciones grupales con constancia</h3>
@@ -1284,29 +1241,12 @@ def generate() -> str:
                   <a class="btn btn-primary btn-sm" href="{PROD}/student-attentions" target="_blank" rel="noopener noreferrer">Abrir Atenciones ↗</a>
                 </div>
               </div>
-              <div class="browser-frame">
-                <div class="browser-chrome">
-                  <div class="browser-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-                  <div class="browser-url">{lock_svg}<span>carrioneduca.edu.pe/student-attentions</span></div>
-                  <div class="browser-actions">
-                    <a class="btn btn-sm btn-soft" href="{PROD}/student-attentions" target="_blank" rel="noopener noreferrer">Abrir ↗</a>
-                  </div>
-                </div>
-                <button type="button" class="screen-trigger" data-open-lightbox data-gallery-item
-                  data-src="./assets/screens/atenciones.webp"
-                  data-title="Tutoría y Psicología · Registro mensual de atenciones"
-                  data-caption="Listado mensual por sede con vista rápida de detalle, descarga de constancia PDF y edición controlada."
-                  data-url="{PROD}/student-attentions"
-                  data-route="/student-attentions">
-                  <img src="./assets/screens/atenciones.webp" alt="Registro de atenciones estudiantiles" width="1600" height="1011" loading="lazy">
-                  <span class="screen-zoom-hint">{zoom_svg} Ampliar</span>
-                </button>
-              </div>
+{indent(build_capture(ATTENTION_CAPTURE), "              ")}
             </div>
           </div>
 
           <!-- Area 6: Drive y permisos -->
-          <div class="area-panel" role="tabpanel" id="panel-drive" aria-labelledby="tab-drive" hidden data-frame-switcher>
+          <div class="area-panel" role="tabpanel" id="panel-drive" aria-labelledby="tab-drive">
             <div class="area-layout">
               <div class="area-copy">
                 <h3>Drive institucional, portal estudiantil y control de roles</h3>
@@ -1324,61 +1264,13 @@ def generate() -> str:
                   <a class="btn btn-sm" href="{PROD}/messages" target="_blank" rel="noopener noreferrer">Mensajes ↗</a>
                 </div>
               </div>
-              <div>
-                <div class="browser-frame">
-                  <div class="browser-chrome">
-                    <div class="browser-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-                    <div class="browser-url">{lock_svg}<span data-frame-url-text>carrioneduca.edu.pe/drive</span></div>
-                    <div class="browser-actions">
-                      <a class="btn btn-sm btn-soft" data-frame-open href="{PROD}/drive" target="_blank" rel="noopener noreferrer">Abrir ↗</a>
-                    </div>
-                  </div>
-                  <button type="button" class="screen-trigger" data-frame-lightbox data-open-lightbox data-gallery-item
-                    data-src="./assets/screens/drive-compartir.webp"
-                    data-title="Drive · Compartir carpeta con sección o sede"
-                    data-caption="Acceso autenticado de solo lectura por personas, sección académica o sede completa, revocable con un clic."
-                    data-url="{PROD}/drive"
-                    data-route="/drive">
-                    <img data-frame-img src="./assets/screens/drive-compartir.webp" alt="Diálogo compartir carpeta en Drive" width="1600" height="1011" loading="lazy">
-                    <span class="screen-zoom-hint">{zoom_svg} Ampliar</span>
-                  </button>
-                </div>
-                <div class="thumb-strip">
-                  <button type="button" class="thumb-btn" aria-pressed="true" data-frame-tab
-                    data-src="./assets/screens/drive-compartir.webp"
-                    data-title="Drive · Compartir por sección o sede"
-                    data-caption="Diálogo de audiencia con permisos heredados de solo lectura."
-                    data-url="{PROD}/drive"
-                    data-route="/drive">
-                    <img src="./assets/screens/drive-compartir.webp" alt="" width="320" height="202" loading="lazy">
-                    <span>Compartir por sede</span>
-                  </button>
-                  <button type="button" class="thumb-btn" aria-pressed="false" data-frame-tab data-gallery-item
-                    data-src="./assets/screens/drive.webp"
-                    data-title="Drive · Mi unidad"
-                    data-caption="Espacio privado con carpetas, papelera, compartidos y cuota protegida de 300 MB."
-                    data-url="{PROD}/drive"
-                    data-route="/drive">
-                    <img src="./assets/screens/drive.webp" alt="" width="320" height="202" loading="lazy">
-                    <span>Mi unidad</span>
-                  </button>
-                  <button type="button" class="thumb-btn" aria-pressed="false" data-frame-tab data-gallery-item
-                    data-src="./assets/screens/roles-permisos.webp"
-                    data-title="Administración · Roles y permisos"
-                    data-caption="Catálogo centralizado de roles con conteo de permisos y usuarios asignados."
-                    data-url="{PROD}/admin/roles"
-                    data-route="/admin/roles">
-                    <img src="./assets/screens/roles-permisos.webp" alt="" width="320" height="202" loading="lazy">
-                    <span>Roles y permisos</span>
-                  </button>
-                </div>
-              </div>
+{indent(build_capture_gallery("drive", "Capturas de Drive y permisos", DRIVE_CAPTURES, thumbnails=True), "              ")}
             </div>
           </div>
         </div>
 
         <details class="route-directory">
-          <summary>Ver el directorio completo de las 21 rutas operativas en carrioneduca.edu.pe</summary>
+          <summary id="rutas-operativas">Ver el directorio completo de las 21 rutas operativas en carrioneduca.edu.pe</summary>
           <div class="route-grid">
             {route_dir_html}
           </div>
@@ -1386,7 +1278,7 @@ def generate() -> str:
       </section>
 
       <!-- 04 EL VALOR DETRAS DEL CODIGO -->
-      <section class="panel" id="ingenieria" aria-labelledby="titulo-ingenieria">
+      <section class="panel" id="ingenieria" aria-labelledby="titulo-ingenieria" tabindex="-1">
         <header class="section-head">
           <p class="kicker"><span class="kicker-num">04</span> El valor invisible detrás de cada código resuelto</p>
           <h2 id="titulo-ingenieria">Por qué una pantalla simple exige ingeniería rigurosa</h2>
@@ -1399,7 +1291,7 @@ def generate() -> str:
         <div class="crisis-wrap" data-tab-group>
           <div class="showcase-bar">
             <h3>Compara tres situaciones críticas reales</h3>
-            <div class="tab-row" role="tablist" aria-label="Escenarios críticos de protección">
+            <div class="tab-row" role="tablist" aria-label="Escenarios críticos de protección" hidden>
               <button class="tab-btn" type="button" role="tab" id="tab-c1" aria-controls="panel-c1" aria-selected="true">1. Doble cobro en Caja</button>
               <button class="tab-btn" type="button" role="tab" id="tab-c2" aria-controls="panel-c2" aria-selected="false" tabindex="-1">2. Borrar matrícula con notas</button>
               <button class="tab-btn" type="button" role="tab" id="tab-c3" aria-controls="panel-c3" aria-selected="false" tabindex="-1">3. Concurrencia en Drive</button>
@@ -1430,7 +1322,7 @@ def generate() -> str:
             </div>
           </div>
 
-          <div role="tabpanel" id="panel-c2" aria-labelledby="tab-c2" hidden>
+          <div role="tabpanel" id="panel-c2" aria-labelledby="tab-c2">
             <div class="crisis-compare">
               <div class="crisis-col is-risk">
                 <span class="crisis-tag">Sin ingeniería defensiva</span>
@@ -1454,7 +1346,7 @@ def generate() -> str:
             </div>
           </div>
 
-          <div role="tabpanel" id="panel-c3" aria-labelledby="tab-c3" hidden>
+          <div role="tabpanel" id="panel-c3" aria-labelledby="tab-c3">
             <div class="crisis-compare">
               <div class="crisis-col is-risk">
                 <span class="crisis-tag">Sin ingeniería defensiva</span>
@@ -1480,7 +1372,8 @@ def generate() -> str:
         </div>
 
         <!-- Measured Performance -->
-        <div class="bench-grid" aria-label="Mejoras de rendimiento medidas">
+        <h3 class="subheading" id="titulo-rendimiento">Mejoras de rendimiento medidas</h3>
+        <div class="bench-grid" aria-labelledby="titulo-rendimiento">
           <article class="bench-card">
             <div class="bench-top">
               <h4>Consulta de rendimiento por sección</h4>
@@ -1512,7 +1405,7 @@ def generate() -> str:
         </p>
 
         <!-- Codebase X-Ray -->
-        <div class="xray" aria-labelledby="xray-titulo">
+        <section class="xray" id="radiografia" aria-labelledby="xray-titulo" tabindex="-1">
           <div class="xray-head">
             <h3 id="xray-titulo">Radiografía verificada de la plataforma Aeduca v8</h3>
             <span>{fmt_int(metrics['total_loc'])} líneas totales · {metrics['total_files']} archivos</span>
@@ -1551,7 +1444,7 @@ def generate() -> str:
           <div class="xray-debt">
             <strong>Por qué importa lo que se elimina, no solo lo que se agrega:</strong> entre el 12 de octubre y el 10 de diciembre se añadieron <strong>+{fmt_int(summary['period_ins'])} líneas</strong> y se limpiaron o refactorizaron <strong>−{fmt_int(summary['period_dels'])} líneas</strong> en <strong>{summary['period_unique_files']} archivos distintos</strong>. Casi <strong>una cuarta parte de todo el proyecto ({test_pct:.1f} %) son pruebas automatizadas</strong> que aseguran que cada mejora nueva no rompa un módulo ya entregado.
           </div>
-        </div>
+        </section>
 
         <details class="disclosure">
           <summary>Ver otras mejoras técnicas de fondo entregadas en el periodo</summary>
@@ -1566,7 +1459,7 @@ def generate() -> str:
       </section>
 
       <!-- 05 VALIDACION Y CIERRE -->
-      <section class="panel" id="validacion" aria-labelledby="titulo-validacion">
+      <section class="panel" id="validacion" aria-labelledby="titulo-validacion" tabindex="-1">
         <header class="section-head">
           <p class="kicker"><span class="kicker-num">05</span> Rigor técnico y siguientes pasos</p>
           <h2 id="titulo-validacion">Qué está verificado hoy y qué requiere validación con el equipo</h2>
@@ -1588,7 +1481,7 @@ def generate() -> str:
           </div>
         </div>
 
-        <h3 style="font-size:1.08rem;font-weight:760">Plan de validación institucional propuesto</h3>
+        <h3 class="subheading">Plan de validación institucional propuesto</h3>
         <ol class="checklist-cards">
           <li>
             <span class="badge badge-brand">1. Coordinación y docentes</span>
@@ -1617,7 +1510,7 @@ def generate() -> str:
       </section>
 
       <!-- 06 REGISTRO COMPLETO DE ENTREGAS -->
-      <section class="panel" id="registro" aria-labelledby="titulo-registro">
+      <section class="panel" id="registro" aria-labelledby="titulo-registro" tabindex="-1">
         <header class="section-head">
           <p class="kicker"><span class="kicker-num">06</span> Trazabilidad completa del proyecto</p>
           <h2 id="titulo-registro">Ritmo sostenido: {summary['total_main']} entregas integradas desde julio</h2>
@@ -1626,23 +1519,34 @@ def generate() -> str:
           </p>
         </header>
 
-        <div class="cadence-grid" role="group" aria-label="Entregas mensuales en la rama principal desde julio hasta diciembre de 2026">
+        <div class="subhead">
+          <h3 id="titulo-cadencia">Entregas por mes</h3>
+          <p id="cadence-help" hidden>Selecciona un mes para filtrar el registro. El gráfico cuenta todo el mes; el periodo auditado abarca del 12 de octubre al 10 de diciembre.</p>
+        </div>
+        <div class="cadence-grid" role="group" aria-labelledby="titulo-cadencia">
           {cadence_html}
         </div>
 
-        <p style="font-size:.9rem;color:var(--ink-2);margin-bottom:1rem">
-          <strong>Desglose del periodo auditado (12 oct. – 10 dic.):</strong> {summary['first_cut_count']} entregas hasta el 11 de noviembre + {summary['second_cut_count']} entregas hasta el 10 de diciembre = <strong>{summary['period_count']} entregas únicas</strong>. Antes del periodo se construyeron los cimientos completos del sistema ({summary['total_main'] - summary['period_count']} entregas de julio a setiembre).
+        <p class="cadence-note">
+          <strong>Desglose del periodo auditado (12 oct. – 10 dic.):</strong> {summary['first_cut_count']} entregas hasta el 11 de noviembre + {summary['second_cut_count']} entregas hasta el 10 de diciembre = <strong>{summary['period_count']} entregas únicas</strong>. Los cimientos del sistema se construyeron de julio a setiembre, con {summary['total_main'] - summary['period_count']} entregas previas al periodo.
         </p>
 
-        <details class="disclosure" open>
-          <summary>Explorar y filtrar el registro detallado de entregas ({summary['total_main']} registros)</summary>
+        <details class="disclosure" id="registro-detalle" open>
+          <summary>Consultar el registro detallado de entregas ({summary['total_main']} registros)</summary>
 
-          <form class="filters" id="commit-filters" aria-label="Filtros del registro de entregas">
+          <form class="filters" id="commit-filters" aria-label="Filtros del registro de entregas" hidden>
+            <div class="filter-search">
+              <label for="commit-search">Buscar por tema, módulo o código de entrega</label>
+              <input id="commit-search" type="search" placeholder="Ej.: Caja, Drive, Excel, 48353e8" autocomplete="off">
+            </div>
             <div>
               <label for="commit-range">Periodo</label>
               <select id="commit-range">
-                <option value="periodo">12 oct. – 10 dic. (Periodo actual · {summary['period_count']})</option>
-                <option value="main">Proyecto completo desde julio · {summary['total_main']}</option>
+                <option value="periodo">Periodo auditado · {summary['period_count']}</option>
+                <option value="main">Proyecto completo · {summary['total_main']}</option>
+                <optgroup label="Meses completos">
+                  {"".join(month_options)}
+                </optgroup>
               </select>
             </div>
             <div>
@@ -1657,19 +1561,19 @@ def generate() -> str:
                 {"".join(kind_options)}
               </select>
             </div>
-            <div class="filter-search">
-              <label for="commit-search">Buscar por tema, módulo o código</label>
-              <input id="commit-search" type="search" placeholder="Ej.: Caja, Drive, Excel, Control de avance, 48353e8" autocomplete="off">
+            <div class="filter-footer">
+              <p>Los recuentos por módulo y tipo corresponden al periodo seleccionado.</p>
+              <button type="reset" class="btn btn-sm">Restablecer filtros</button>
             </div>
           </form>
 
           <div class="result-bar">
-            <span id="result-count" role="status"></span>
+            <strong id="result-count" role="status" tabindex="-1">{summary['total_main']} entregas registradas</strong>
             <span>Cada enlace «Demo» abre el módulo real en carrioneduca.edu.pe</span>
           </div>
 
-          <p id="empty-results" hidden style="margin-top:.85rem;color:var(--ink-2);font-size:.9rem">
-            No se encontraron entregas con esos filtros. Prueba otra palabra o cambia el periodo a «Proyecto completo».
+          <p class="empty-results" id="empty-results" hidden>
+            No se encontraron entregas. Prueba otra búsqueda o restablece los filtros para volver al periodo auditado.
           </p>
 
           <ul class="commit-list" id="commit-list" aria-label="Listado cronológico de entregas">
@@ -1691,23 +1595,31 @@ def generate() -> str:
   </footer>
 
   <!-- Native accessible Lightbox -->
-  <dialog class="lightbox" id="lightbox" aria-labelledby="lb-title">
+  <dialog class="lightbox" id="lightbox" aria-labelledby="lb-title" aria-describedby="lb-caption">
     <div class="lightbox-head">
-      <div class="lightbox-title">
-        <h3 id="lb-title">Captura de Aeduca v8</h3>
-        <p id="lb-caption"></p>
-      </div>
-      <button type="button" class="btn btn-sm" id="lb-close" aria-label="Cerrar vista ampliada">Cerrar ✕</button>
+      <h3 id="lb-title" aria-live="polite">Captura de Aeduca v8</h3>
+      <button type="button" class="btn btn-sm" id="lb-close" aria-label="Cerrar vista ampliada" title="Cerrar" autofocus>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
     </div>
-    <div class="lightbox-body">
-      <img id="lb-img" src="" alt="">
+    <div class="lightbox-controls">
+      <div class="lightbox-nav">
+        <button type="button" class="btn btn-sm" id="lb-prev" aria-label="Captura anterior" title="Anterior">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg><span>Anterior</span>
+        </button>
+        <span id="lb-counter"></span>
+        <button type="button" class="btn btn-sm" id="lb-next" aria-label="Siguiente captura" title="Siguiente">
+          <span>Siguiente</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+        </button>
+      </div>
+      <button type="button" class="btn btn-sm" id="lb-zoom" aria-pressed="false" aria-controls="lb-view">Tamaño original</button>
+      <p class="lightbox-help" id="lb-zoom-help" hidden>Desliza para recorrer la captura. Con el teclado, enfoca la imagen y usa las flechas.</p>
+    </div>
+    <div class="lightbox-body" id="lb-view" role="region" aria-label="Captura ampliada" aria-describedby="lb-zoom-help">
+      <img id="lb-img" src="{OVERVIEW_CAPTURES[0].src}" alt="" loading="lazy">
     </div>
     <div class="lightbox-foot">
-      <div class="lightbox-nav">
-        <button type="button" class="btn btn-sm" id="lb-prev" aria-label="Captura anterior">← Anterior</button>
-        <span id="lb-counter" style="font-size:.82rem;color:var(--ink-2);font-variant-numeric:tabular-nums"></span>
-        <button type="button" class="btn btn-sm" id="lb-next" aria-label="Siguiente captura">Siguiente →</button>
-      </div>
+      <p id="lb-caption"></p>
       <a class="btn btn-primary btn-sm" id="lb-link" href="{PROD}/" target="_blank" rel="noopener noreferrer">
         Abrir en <span>carrioneduca.edu.pe/</span> ↗
       </a>
